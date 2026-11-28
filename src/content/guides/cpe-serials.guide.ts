@@ -91,7 +91,7 @@ export const CPE_SERIALS_GUIDE: ModuleGuide = {
             page: '/service-orders/collected-cpe',
             requires: RBAC_PERMISSIONS.INVENTORY_CPE_RECEIVE,
             steps: [
-                'On Confirm Completion, add each old device taken from the customer with + Old CPE (ONT, STB or Phone): its serial, Faulty or Working, the Model, and the PSTN number only if it differs from the order. If the serial label cannot be read, tick Serial not readable: it is printed NOT CLEAR on the form.',
+                'On Confirm Completion, under Taken back from the customer, add each old device with + ONT, + STB or + Phone: its serial, Faulty or Working, the Model, and the PSTN number only if it differs from the order. If the serial label cannot be read, tick Serial not readable: it is printed NOT CLEAR on the form.',
                 'Open Service Orders → Collected CPE. Choose the RTOM, the Contractor and the month the devices were collected; Show "Waiting to be handed over".',
                 'Click Handing over form (Excel) or Print form: the form has the same columns as the SLT Collected CPE Handing Over Form (NOS, RTOM Area, FTTH TP Number, PSTN TP Number, CPE Model, CPE Serial Number, CPE Handed over Date) with the signature lines for the contractor and the OPMC staff member.',
                 'When the contractor and the OPMC have signed and stamped it, tick the devices on the form (or Tick all), enter Handed over on and a Reference, and click Mark as handed over. The form gets a CCF number; serials in the CPE register become Returned to SLT.',
@@ -100,6 +100,7 @@ export const CPE_SERIALS_GUIDE: ModuleGuide = {
             anchors: [
                 { file: COLLECTED, text: 'Handing over form (Excel)' }, { file: COLLECTED, text: 'Mark as handed over' }, { file: COLLECTED, text: 'Waiting to be handed over' },
                 { file: 'src/components/modals/order-action/OrderSheetMode.tsx', text: 'Serial not readable' },
+                { file: 'src/components/modals/order-action/OrderSheetMode.tsx', text: 'Taken back from the customer' },
             ],
         },
         {
