@@ -169,7 +169,7 @@ test('no order is completed by a person without a contractor, and finished order
     assert.ok(read('src/components/modals/order-action/useOrderAction.ts').includes('Select the contractor who did the work'), 'the Complete form asks for it');
     const page = read('src/app/service-orders/work-order/page.tsx');
     assert.ok(page.includes("if (action === 'COMPLETE')") && page.includes('have no contractor'), 'the bulk Complete stops when a selected order has none');
-    assert.ok(read('src/app/service-orders/work-order/components/SODSheetTable.tsx').includes('NO CONTRACTOR'), 'a finished order with no contractor carries a mark');
+    assert.ok(read('src/app/service-orders/work-order/components/SODSheetTable.tsx').includes('"No contractor"'), 'a finished order with no contractor carries a mark (in its Contractor cell on the Install Closed and Completed sheets)');
 });
 
 test('the Area Coordinator and the QC Officer hold both order approval steps, so either covers the other', () => {
@@ -198,14 +198,18 @@ test('the QC step is one step for the QC Officer or the Area Coordinator and it 
     assert.ok(svc.includes('SOD_MATERIAL_CHECK_MESSAGE') && svc.includes('photoCheck && (materialLines.get(o.id) ?? 0) === 0'), 'an order with no material lines is not passed at the QC step');
     assert.ok(svc.includes('materialLines: o._count.materialUsage'), 'the queue tells how many material lines each order has');
     const table = read('src/app/service-orders/work-order/components/SODSheetTable.tsx');
-    assert.ok(table.includes('renderCheckCell') && table.includes('Material{material > 0'), 'the Completed SOD list shows whether the material is entered');
+    const checks = read('src/lib/sod-invoice-checks.ts');
+    assert.ok(table.includes('renderSheetCheckCells') && checks.includes("material: (o.materialLines ?? 0) > 0 ? 'ok' : 'missing'"), 'the Completed SOD list shows whether the material is entered (its own Mat column)');
     assert.ok(read('src/lib/sod-approval-rules.ts').includes('SOD_MATERIAL_CHECK_MESSAGE'), 'the message is in the shared rules');
 });
 
 test('the finished-order check shows each PAT approval, and says a manual order has no PAT', () => {
+    // Each PAT level has its own column on the Completed SOD sheet; the states come from the shared rules
     const table = read('src/app/service-orders/work-order/components/SODSheetTable.tsx');
-    assert.ok(table.includes("['SLTS', order.sltsPatStatus], ['OPMC', order.opmcPatStatus], ['HO', order.hoPatStatus]") && table.includes("st === 'PAT_PASSED'"), 'SLTS, OPMC and HO, passed only when PAT_PASSED (the one value that counts for invoicing)');
-    assert.ok(table.includes('No PAT (manual)'), 'a manual order is marked as having no PAT');
+    const checks = read('src/lib/sod-invoice-checks.ts');
+    assert.ok(checks.includes('sltsPat: patState(o.sltsPatStatus, manual)') && checks.includes('opmcPat: patState(o.opmcPatStatus, manual)') && checks.includes('hoPat: patState(o.hoPatStatus, manual)')
+        && checks.includes("if (status === 'PAT_PASSED') return 'ok'"), 'SLTS, OPMC and HO, passed only when PAT_PASSED (the one value that counts for invoicing)');
+    assert.ok(checks.includes("if (manual) return 'na'") && table.includes('not needed (entered by hand)'), 'a manual order is marked as having no PAT');
 });
 
 test('the engineer Invoicing page: one check by Coordinator or QC, a count of orders still waiting, and a return clears the photo tick', () => {
