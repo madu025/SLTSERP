@@ -153,6 +153,15 @@ export class ServiceOrderService {
             return null;
         };
 
+        // 2.6 Drop wire distance: when the form sends the drop wire as material (F1 outdoor + G1 indoor) and no distance,
+        // the order's distance is that total (the sync fills it from the portal otherwise; revenue uses it below).
+        if (updateData.dropWireDistance === undefined && Array.isArray(data.materialUsage)) {
+            const dropWire = (data.materialUsage as Array<{ usageType?: string; quantity?: unknown }>)
+                .filter((m) => m.usageType === 'USED_F1' || m.usageType === 'USED_G1')
+                .reduce((t, m) => t + (Number(m.quantity) || 0), 0);
+            if (dropWire > 0) updateData.dropWireDistance = dropWire;
+        }
+
         // 3. Financial calculations
         const isCompleting = intentSltsStatus === 'COMPLETED' || (oldOrder.sltsStatus !== 'COMPLETED' && data.sltsStatus === 'COMPLETED');
         if (isCompleting) {

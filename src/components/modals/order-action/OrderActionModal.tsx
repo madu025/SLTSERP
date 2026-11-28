@@ -53,9 +53,11 @@ export default function OrderActionModal({
     const [showSuccess, setShowSuccess] = useState(false);
     const [completedData, setCompletedData] = useState<OrderCompletionData | null>(null);
     const [saving, setSaving] = useState(false);
+    const [saveError, setSaveError] = useState<string | null>(null);
 
     const handleHookConfirm = (data: OrderCompletionData) => {
         setCompletedData(data);
+        setSaveError(null);
         setShowSuccess(true);
     };
 
@@ -140,11 +142,12 @@ export default function OrderActionModal({
             const result = onConfirm(completedData);
             if (!(result instanceof Promise)) return;
             setSaving(true);
+            setSaveError(null);
             try {
                 await result;
-            } catch {
-                // The caller shows the reason; go back to the form with every value still entered.
-                setShowSuccess(false);
+            } catch (e) {
+                // Stay on this step with the reason in view; Back to edit returns to the form with every value still entered.
+                setSaveError(e instanceof Error && e.message ? e.message : 'The order could not be saved.');
             } finally {
                 setSaving(false);
             }
@@ -174,6 +177,40 @@ export default function OrderActionModal({
                             </p>
                             <p className="text-sm text-slate-700 dark:text-slate-300 font-semibold">Nothing is saved yet. Press &quot;Save order&quot; to record the completion, deduct the materials from the contractor&apos;s stock and notify the managers.</p>
                         </div>
+                        {completedData && (() => {
+                            const usage = completedData.materialUsage || [];
+                            const dropWire = usage.filter(m => m.usageType === 'USED_F1' || m.usageType === 'USED_G1').reduce((t, m) => t + Number(m.quantity || 0), 0);
+                            const used = usage.filter(m => m.usageType !== 'WASTAGE' && m.usageType !== 'USED_F1' && m.usageType !== 'USED_G1').length;
+                            const wastage = usage.filter(m => m.usageType === 'WASTAGE').length;
+                            const contractor = contractors.find(c => c.id === completedData.contractorId)?.name || completedData.directTeam || '–';
+                            const stbs = (completedData.iptvSerialNumbers || []).length;
+                            const poles = (completedData.erectedPoles || []).map(p => p.poleNumber).filter(Boolean);
+                            const rows: Array<[string, string]> = [
+                                ['Completion date', completedData.date ? format(new Date(completedData.date), 'dd MMM yyyy') : '–'],
+                                ['Contractor', contractor],
+                                ['ONT serial', completedData.ontSerialNumber || '–'],
+                                ['STB serials', String(stbs)],
+                                ['Material lines', `${used} used, ${wastage} wastage`],
+                                ['Drop wire', `${dropWire} m`],
+                                ['Pole numbers', poles.length ? poles.join(', ') : '–'],
+                                ['Taken back', String((completedData.collectedCpes || []).length)],
+                            ];
+                            return (
+                                <dl className="w-full divide-y divide-slate-200 rounded-md border border-slate-200 text-left text-sm dark:divide-slate-800 dark:border-slate-800">
+                                    {rows.map(([k, v]) => (
+                                        <div key={k} className="flex justify-between gap-3 px-3 py-1.5">
+                                            <dt className="text-slate-600 dark:text-slate-400">{k}</dt>
+                                            <dd className="font-semibold text-slate-900 dark:text-slate-100 text-right">{v}</dd>
+                                        </div>
+                                    ))}
+                                </dl>
+                            );
+                        })()}
+                        {saveError && (
+                            <p role="alert" className="w-full rounded-md border border-red-300 bg-red-50 px-3 py-2 text-left text-sm font-semibold text-red-800 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300">
+                                Not saved: {saveError}
+                            </p>
+                        )}
                         <div className="flex w-full gap-3 mt-4">
                             <Button 
                                 variant="outline" 

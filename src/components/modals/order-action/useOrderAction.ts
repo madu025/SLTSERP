@@ -535,6 +535,8 @@ export function useOrderAction(
         // Validation logic
         if (!date) { toast.error("Please select a date"); return; }
         if (!selectedContractorId) { toast.error("Select the contractor who did the work"); return; }
+        // A pole entered as used must carry its number (the SLT pole tag), like on the portal.
+        if (erectedPoles.some(p => !p.poleNumber.trim())) { toast.error("Enter the pole number of the erected pole"); return; }
         
         // Transform MaterialUsageRow[] to deduplicated material usage entries
         const rawUsage = formatMaterialUsage(extendedMaterialRows);

@@ -1,6 +1,7 @@
 export interface ServiceOrder {
     id: string;
     rtom: string;
+    opmcId?: string | null;
     lea: string | null;
     soNum: string;
     voiceNumber: string | null;

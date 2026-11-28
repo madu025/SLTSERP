@@ -223,6 +223,21 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
         staleTime: 5 * 60 * 1000
     });
 
+    // Complete order offers only the contractors of the order's own RTOM, even when the page shows All RTOMs.
+    const orderOpmcId = (selectedOrder as { opmcId?: string | null } | null)?.opmcId || null;
+    const { data: orderContractors } = useQuery<Contractor[]>({
+        queryKey: ["sod-contractors", orderOpmcId],
+        queryFn: async () => {
+            const res = await fetch(`/api/contractors?type=SOD&status=ACTIVE&limit=1000&rtomId=${orderOpmcId}`);
+            const json = (await res.json()) as Record<string, unknown>;
+            const actualData = (json?.success && json?.data ? json.data : json) as Record<string, unknown>;
+            return (actualData?.contractors || []) as Contractor[];
+        },
+        enabled: showActionModal && !!orderOpmcId && orderOpmcId !== selectedRtomId,
+        staleTime: 5 * 60 * 1000
+    });
+    const actionContractors = orderOpmcId && orderOpmcId !== selectedRtomId && orderContractors?.length ? orderContractors : contractors;
+
     const { data: inventoryItems = [] } = useQuery<InventoryItem[]>({
         queryKey: ["inventory-items"],
         queryFn: async () => {
@@ -734,7 +749,7 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
                     isOpen={showActionModal} 
                     onClose={() => setShowActionModal(false)} 
                     orderData={selectedOrder as unknown as OrderActionData} 
-                    contractors={contractors}
+                    contractors={actionContractors}
                     items={inventoryItems}
                     materialSource={selectedOrder?.materialSource || systemConfigs['OSP_MATERIAL_SOURCE'] || 'SLT'}
                     categoryOrder={systemConfigs['OSP_CATEGORY_ORDER'] ? JSON.parse(systemConfigs['OSP_CATEGORY_ORDER']) : []}
