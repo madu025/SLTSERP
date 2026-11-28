@@ -74,38 +74,47 @@ export default function DetailModal({ isOpen, onClose, selectedOrder }: DetailMo
 
     const isReturnSod = (coreOrder?.sltsStatus || selectedOrder?.sltsStatus) === 'RETURN';
 
+    // When the drawer opens on an order: back to the first tab and load the order. Keyed on the order number only: this effect also
+    // depended on the selected tab, so every tab click reset the tab to "Standard Details" at once (Work History and Smart Inspector
+    // could not be opened) and loaded the order again.
+    const soNum = selectedOrder?.soNum;
     useEffect(() => {
-        if (isOpen && selectedOrder?.soNum) {
-            setActiveTab("details"); // Reset stale tab selection (e.g. hidden Smart Inspector)
-            setCoreOrder(selectedOrder); // Reset to prop first
-            const fetchCoreData = async () => {
-                setIsLoadingCore(true);
-                try {
-                    const res = await fetch(`/api/service-orders/core-data/${selectedOrder.soNum}`);
-                    const json = await res.json();
-                    if (json.success) setCoreOrder(json.data as DetailedServiceOrder);
-                } catch (err) {
-                    console.error("Core fetch error:", err);
-                } finally {
-                    setIsLoadingCore(false);
-                }
-            };
-            fetchCoreData();
-
-            if (activeTab === "inspector") {
-                const fetchBridgeData = async () => {
-                    try {
-                        const res = await fetch(`/api/service-orders/bridge-data/${selectedOrder.soNum}`);
-                        const data = await res.json();
-                        if (data.success) setBridgeData(data.data as BridgeData);
-                    } catch (err) {
-                        console.error("Bridge fetch error:", err);
-                    }
-                };
-                fetchBridgeData();
+        if (!isOpen || !soNum) return;
+        let cancelled = false;
+        setActiveTab("details"); // Reset stale tab selection (e.g. hidden Smart Inspector)
+        setCoreOrder(selectedOrder); // Reset to prop first
+        setBridgeData(null);
+        (async () => {
+            setIsLoadingCore(true);
+            try {
+                const res = await fetch(`/api/service-orders/core-data/${soNum}`);
+                const json = await res.json();
+                if (json.success && !cancelled) setCoreOrder(json.data as DetailedServiceOrder);
+            } catch (err) {
+                console.error("Core fetch error:", err);
+            } finally {
+                if (!cancelled) setIsLoadingCore(false);
             }
-        }
-    }, [isOpen, selectedOrder, activeTab]);
+        })();
+        return () => { cancelled = true; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only when another order is opened, not on every parent render
+    }, [isOpen, soNum]);
+
+    // Smart Inspector: the scraped portal data, loaded when that tab is opened
+    useEffect(() => {
+        if (!isOpen || !soNum || activeTab !== "inspector") return;
+        let cancelled = false;
+        (async () => {
+            try {
+                const res = await fetch(`/api/service-orders/bridge-data/${soNum}`);
+                const data = await res.json();
+                if (data.success && !cancelled) setBridgeData(data.data as BridgeData);
+            } catch (err) {
+                console.error("Bridge fetch error:", err);
+            }
+        })();
+        return () => { cancelled = true; };
+    }, [isOpen, soNum, activeTab]);
 
     const handleSync = async () => {
         if (!bridgeData || !coreOrder?.soNum) return;
@@ -141,6 +150,35 @@ export default function DetailModal({ isOpen, onClose, selectedOrder }: DetailMo
         } finally {
             setIsSyncing(false);
         }
+    };
+
+    // PRINT REPORT had no action at all: it prints the order's details and work history in a clean page of its own
+    const printReport = () => {
+        const o = (coreOrder ?? selectedOrder) as (DetailedServiceOrder & Record<string, unknown>) | null;
+        if (!o) return;
+        const esc = (v: unknown) => String(v ?? "-").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+        const day = (v: unknown) => (v ? new Date(v as string).toLocaleDateString() : "-");
+        const rows: [string, unknown][] = [
+            ["SO Number", o.soNum], ["SLTS Status", o.sltsStatus], ["Status", o.status], ["Customer Name", o.customerName], ["Voice Number", o.voiceNumber],
+            ["Service Type", o.serviceType], ["Order Type", o.orderType], ["Package", o.package], ["DP", o.dp], ["RTOM", o.rtom], ["LEA", o.lea],
+            ["IPTV Number", o.iptv], ["WORO Task", o.woroTaskName], ["Tech Contact", o.techContact], ["Sales Person", o.sales],
+            ["Received Date", day(o.receivedDate)], ["Status Date", day(o.statusDate)], ["Completed Date", day(o.completedDate)],
+            ["Return Reason", o.returnReason], ["Address", o.address],
+        ];
+        const history = (o.statusHistory ?? []) as { status?: string; statusDate?: string; createdAt?: string }[];
+        const w = window.open("", "_blank", "width=900,height=1000");
+        if (!w) { alert("Allow pop-ups for this site to print the report."); return; }
+        w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(o.soNum)} - Service Order Report</title>
+<style>body{font-family:Arial,sans-serif;color:#0f172a;margin:24px}h1{font-size:18px;margin:0 0 4px}p{margin:0 0 16px;color:#334155;font-size:12px}
+table{border-collapse:collapse;width:100%;margin-bottom:18px;font-size:12px}th,td{border:1px solid #94a3b8;padding:5px 8px;text-align:left;vertical-align:top}
+th{background:#e2e8f0;width:30%}h2{font-size:14px;margin:12px 0 6px}</style></head><body>
+<h1>Service Order Report: ${esc(o.soNum)}</h1><p>Printed ${esc(new Date().toLocaleString())}</p>
+<table>${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("")}</table>
+${history.length ? `<h2>Work History</h2><table><tr><th>Status</th><th>Date</th></tr>${history.map((h) => `<tr><td>${esc(h.status)}</td><td>${esc(day(h.statusDate ?? h.createdAt))}</td></tr>`).join("")}</table>` : ""}
+</body></html>`);
+        w.document.close();
+        w.focus();
+        w.print();
     };
 
     if (!selectedOrder) return null;
@@ -769,7 +807,7 @@ export default function DetailModal({ isOpen, onClose, selectedOrder }: DetailMo
                     </p>
                     <div className="flex gap-2">
                         <Button onClick={onClose} variant="secondary" size="sm" className="h-8 text-xs font-bold">DISMISS</Button>
-                        <Button variant="default" size="sm" className="h-8 text-xs font-bold bg-blue-600 hover:bg-blue-700">PRINT REPORT</Button>
+                        <Button onClick={printReport} variant="default" size="sm" className="h-8 text-xs font-bold bg-blue-600 hover:bg-blue-700">PRINT REPORT</Button>
                     </div>
                 </div>
             </DialogContent>
