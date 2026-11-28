@@ -50,6 +50,7 @@ export const CPE_SERIALS_GUIDE: ModuleGuide = {
                 'Open Service Orders → CPE Serials and click Record SLT issue to contractor.',
                 'Choose the RTOM, the Contractor who received the devices and the CPE type (ONT / Router, IPTV STB or Phone). Add the Model and the SLT reference if you have them, and the date in Received on.',
                 'Click the serial field and scan each device with the barcode scanner (each scan ends on its own), use the camera button to read a barcode or QR code, or type the serial and press Enter. You can also click Upload Excel to read a list (Template gives the file to fill).',
+                'To scan with your phone, click the phone button beside the serial field: a QR code opens. Scan it with the phone camera; a scan page opens on the phone (no sign-in needed). Scan the devices one after another: each serial appears in the list on the computer within a second or two. Click Finish phone scan when done. The link works for 30 minutes and only sends serials to that window.',
                 'Click Check the list. Each serial says New serial, Issued again by SLT, or what is wrong (for example a serial of another RTOM, or one already in the register).',
                 'Remove or fix the lines in red, then click Save. You get the CPR number and the MIN number of the issue to the contractor.',
             ],
@@ -59,7 +60,7 @@ export const CPE_SERIALS_GUIDE: ModuleGuide = {
             ],
             anchors: [
                 { file: PAGE, text: 'Record SLT issue to contractor' }, { file: PAGE, text: 'Check the list' }, { file: PAGE, text: 'Upload Excel' },
-                { file: INPUT, text: 'Scan with the camera' }, { file: RULES, text: 'a serial never moves to another area' },
+                { file: INPUT, text: 'Scan with the camera' }, { file: INPUT, text: 'Scan with phone' }, { file: 'src/components/cpe/PhoneScanDialog.tsx', text: 'Finish phone scan' },{ file: RULES, text: 'a serial never moves to another area' },
             ],
         },
         {
@@ -70,7 +71,7 @@ export const CPE_SERIALS_GUIDE: ModuleGuide = {
             page: '/service-orders/work-order',
             requires: RBAC_PERMISSIONS.SOD_WRITE,
             steps: [
-                'In COMPLETE ORDER, click the ONT (Router) Serial Number field and scan the device with the barcode scanner, or click the camera button beside the field, or type it.',
+                'In COMPLETE ORDER, click the ONT (Router) Serial Number field and scan the device with the barcode scanner, or click the camera button beside the field, or type it. The phone button shows a QR code: scan it with your phone and scan the device on the phone; the serial is filled in on the computer and the phone page closes the scan.',
                 'Read the line under the field: "SLT serial: Issued by SLT to <contractor>" is correct; "CPE register: ..." says what is wrong (not issued by SLT, another RTOM, with another contractor, already installed).',
                 'On an upgrade where the customer keeps the device, choose Existing / Re-use: the serial must be the one already installed for that voice number.',
                 'Do the same for each STB serial.',
@@ -80,7 +81,7 @@ export const CPE_SERIALS_GUIDE: ModuleGuide = {
                 'Each RTOM has a switch (OFF, WARN, ENFORCE). Until SLT starts the CPE Locator in an RTOM the answer is shown but the order is saved anyway ("not blocked yet"), and the order is listed under "Completed orders without an SLT serial" on CPE Serials.',
                 'When an RTOM enforces, an order cannot be saved with a serial SLT did not issue to that contractor in that RTOM, and the ONT serial (and one STB serial per IPTV) is required; the message says which serial and why.',
             ],
-            anchors: [{ file: ASSIST, text: 'Scan with the camera (QR code or barcode)' }, { file: INPUT, text: 'SLT serial: ' }, { file: INPUT, text: 'not blocked yet' }],
+            anchors: [{ file: ASSIST, text: 'Scan with the camera (QR code or barcode)' }, { file: ASSIST, text: 'Scan with your phone' },{ file: INPUT, text: 'SLT serial: ' }, { file: INPUT, text: 'not blocked yet' }],
         },
         {
             id: 'collected',

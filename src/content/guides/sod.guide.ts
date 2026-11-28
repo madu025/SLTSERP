@@ -194,13 +194,15 @@ export const SOD_GUIDE: ModuleGuide = {
                 'Click the calendar icon (Schedule Appointment) in the order\'s Actions column, or click the Appointment cell.',
                 'Enter the Appointment Date and Appointment Time (both required) and, if you have it, the Contact Number, then save.',
                 'To add a note, type in the Comments cell and click away, or click the speech-bubble icon (Comments History) to see and add notes.',
-                'Click the info icon (Order Info) to see all details of the order.',
+                'Click the info icon (Order Info) to see all details of the order. The drawer has three tabs: Standard Details, Work History (every status the order went through) and Smart Inspector (the data read from the SLT portal). PRINT REPORT prints the details and the work history.',
             ],
             tips: ['The calendar icon is not shown for orders that are already closed or completed.'],
             anchors: [
                 { file: TABLE, text: 'Schedule Appointment' },
                 { file: TABLE, text: 'Comments History' },
                 { file: TABLE, text: 'title="Order Info"' },
+                { file: 'src/components/modals/DetailModal.tsx', text: 'Smart Inspector' },
+                { file: 'src/components/modals/DetailModal.tsx', text: 'PRINT REPORT' },
                 { file: 'src/components/modals/ScheduleModal.tsx', text: 'Appointment Date *' },
                 { file: 'src/components/modals/ScheduleModal.tsx', text: 'Appointment Time *' },
             ],
@@ -323,6 +325,7 @@ export const SOD_GUIDE: ModuleGuide = {
                 'The QC Officer and the Area Coordinator do the same job and cover for each other, for the RTOMs they are assigned to.',
                 'A person checks only the orders of their own area; the tick box is offered only to people who hold this step.',
                 'The old SOD Approvals address opens this list with the filter "Waiting for the check".',
+                'Install Closed SOD shows the same check as a sheet, one line per order: each check has its own narrow column (Con = contractor, SLTS, OPMC, HO, Mat = material, Photo), marked ✓ done, ✗ missing or rejected, … waiting, – not needed for an order entered by hand. Click a column heading to see only the orders where that check is still open (for example Mat for the orders without material); Show all clears it. The Invoice column says Not ready, Ready or Invoiced. Rows: Compact or Comfortable sets the row height, and is remembered on your computer.',
                 'An order that has already been passed cannot be unticked.',
             ],
             anchors: [
@@ -331,6 +334,8 @@ export const SOD_GUIDE: ModuleGuide = {
                 { file: LIST_PAGE, text: 'Waiting for the check' },
                 { file: LIST_PAGE, text: 'No contractor' },
                 { file: LIST_PAGE, text: 'Photos checked' },
+                { file: TABLE, text: 'Click a check heading' },
+                { file: TABLE, text: 'Comfortable' },
             ],
         },
         {
