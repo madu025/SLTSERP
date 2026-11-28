@@ -18,30 +18,37 @@ export class SODMaterialService {
      * summary stock, one audit entry), so the FIFO pick that follows takes it as normal. Runs inside the completion transaction:
      * a failed completion leaves nothing behind. Returns the quantity added (0 when nothing was assumed).
      */
-    private static async assumeOpeningIfShort(tx: TransactionClient, a: {
-        serviceOrderId: string; contractorId: string; itemId: string; qty: number; hasSerial: boolean; usageType: string; userId: string; costPrice: number; unitPrice: number;
-    }): Promise<number> {
-        if (a.hasSerial || !isValidUuid(a.userId)) return 0;
+    /**
+     * What every assumed-opening check of one completion needs, read once (not once per material line): the setting, the
+     * SO number and the contractor's recorded stock per item. `held` is kept current as lines add opening balances.
+     */
+    private static async loadAssumedOpeningContext(tx: TransactionClient, serviceOrderId: string, contractorId: string) {
         const cfg = await tx.systemConfig.findUnique({ where: { key: ASSUMED_OPENING_CONFIG_KEY }, select: { value: true } }).catch(() => null);
         const enabled = assumedOpeningEnabled(cfg?.value ?? null);
-        if (!enabled) return 0;
-        const held = await tx.contractorBatchStock.aggregate({ where: { contractorId: a.contractorId, itemId: a.itemId, quantity: { gt: 0 } }, _sum: { quantity: true } });
-        const available = Number(held._sum.quantity ?? 0);
-        const shortage = assumedOpeningShortage({ required: a.qty, available, hasSerial: a.hasSerial, enabled, byPerson: true });
+        if (!enabled) return { enabled, soNum: null as string | null, held: new Map<string, number>() };
+        const so = await tx.serviceOrder.findUnique({ where: { id: serviceOrderId }, select: { soNum: true } });
+        const rows = await tx.contractorBatchStock.groupBy({ by: ['itemId'], where: { contractorId, quantity: { gt: 0 } }, _sum: { quantity: true } });
+        const held = new Map(rows.map((r) => [r.itemId, Number(r._sum.quantity ?? 0)]));
+        return { enabled, soNum: so?.soNum ?? null, held };
+    }
+
+    private static async assumeOpeningIfShort(tx: TransactionClient, ctx: Awaited<ReturnType<typeof SODMaterialService.loadAssumedOpeningContext>>, a: {
+        serviceOrderId: string; contractorId: string; itemId: string; qty: number; hasSerial: boolean; usageType: string; userId: string; costPrice: number; unitPrice: number;
+    }): Promise<number> {
+        if (a.hasSerial || !isValidUuid(a.userId) || !ctx.enabled) return 0;
+        const available = ctx.held.get(a.itemId) ?? 0;
+        const shortage = assumedOpeningShortage({ required: a.qty, available, hasSerial: a.hasSerial, enabled: ctx.enabled, byPerson: true });
+        // The pick that follows takes this line's quantity, so the next line of the same item sees what is left.
+        ctx.held.set(a.itemId, Math.max(0, available + shortage - a.qty));
         if (shortage <= 0) return 0;
-        const so = await tx.serviceOrder.findUnique({ where: { id: a.serviceOrderId }, select: { soNum: true } });
-        const batchNumber = assumedOpeningBatchNumber(so?.soNum, a.serviceOrderId);
+        const batchNumber = assumedOpeningBatchNumber(ctx.soNum, a.serviceOrderId);
         const batch = await tx.inventoryBatch.create({ data: { batchNumber, itemId: a.itemId, initialQty: shortage, costPrice: a.costPrice, unitPrice: a.unitPrice }, select: { id: true } });
-        await tx.contractorBatchStock.upsert({
-            where: { contractorId_batchId: { contractorId: a.contractorId, batchId: batch.id } },
-            create: { contractorId: a.contractorId, itemId: a.itemId, batchId: batch.id, quantity: shortage },
-            update: { quantity: { increment: shortage } },
-        });
+        await tx.contractorBatchStock.create({ data: { contractorId: a.contractorId, itemId: a.itemId, batchId: batch.id, quantity: shortage } });
         await ContractorRepository.upsertStock(a.contractorId, a.itemId, shortage, tx);
         await tx.auditLog.create({
             data: {
                 userId: a.userId, action: 'CONTRACTOR_ASSUMED_OPENING', entity: 'ContractorStock', entityId: `${a.contractorId}:${a.itemId}`,
-                newValue: { contractorId: a.contractorId, itemId: a.itemId, quantity: shortage, required: a.qty, heldBefore: available, usageType: a.usageType, serviceOrderId: a.serviceOrderId, soNum: so?.soNum ?? null, batchId: batch.id, batchNumber },
+                newValue: { contractorId: a.contractorId, itemId: a.itemId, quantity: shortage, required: a.qty, heldBefore: available, usageType: a.usageType, serviceOrderId: a.serviceOrderId, soNum: ctx.soNum, batchId: batch.id, batchNumber },
             },
         });
         return shortage;
@@ -116,6 +123,7 @@ export class SODMaterialService {
         if (hasActiveDeductions && !contractorId && !storeId) throw AppError.badRequest('STORE_NOT_FOUND_FOR_OPMC');
 
         // 2. Process each material
+        let openingCtx: Awaited<ReturnType<typeof SODMaterialService.loadAssumedOpeningContext>> | undefined;
         for (const m of mergedUsage.values()) {
             const qty = parseFloat(m.quantity || '0');
             if (qty <= 0) continue;
@@ -140,7 +148,7 @@ export class SODMaterialService {
                 // Assumed opening balance (src/lib/contractor-assumed-opening.ts): material a person enters that is more than the
                 // contractor's recorded stock is taken as material the contractor already held, added before the pick below.
                 const assumedQty = contractorId
-                    ? await this.assumeOpeningIfShort(tx, { serviceOrderId, contractorId, itemId: m.itemId, qty, hasSerial: !!itemMeta.hasSerial, usageType: m.usageType, userId, costPrice: Number(itemMeta.costPrice ?? 0), unitPrice: Number(itemMeta.unitPrice ?? 0) })
+                    ? await this.assumeOpeningIfShort(tx, openingCtx ??= await this.loadAssumedOpeningContext(tx, serviceOrderId, contractorId), { serviceOrderId, contractorId, itemId: m.itemId, qty, hasSerial: !!itemMeta.hasSerial, usageType: m.usageType, userId, costPrice: Number(itemMeta.costPrice ?? 0), unitPrice: Number(itemMeta.unitPrice ?? 0) })
                     : 0;
                 const pickedBatches = contractorId
                     ? await inventoryService.pickContractorBatchesFIFO(tx, contractorId, m.itemId, qty, allowShortage)

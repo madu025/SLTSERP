@@ -397,7 +397,9 @@ export class ServiceOrderService {
 
             return updatedOrder;
         }, {
-            timeout: 20000 // Increased timeout — RETURN path includes rollback operations
+            // A completion with many material lines (each picked FIFO, some adding an assumed opening balance) can pass 20 s;
+            // the approval path already allows 60 s for the same work.
+            timeout: 60_000, maxWait: 10_000
         });
 
         // 6. Audit Logging
