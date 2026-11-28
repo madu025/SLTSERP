@@ -13,14 +13,15 @@ import { config } from 'dotenv'; config({ path: '.env.local' });
  * delete the rows, retrying in rounds until foreign keys allow every table -> check nothing is left -> triggers on again.
  */
 class DryRun extends Error {}
-const IMMUTABLE = [['InventoryLedger', 'trg_inventory_ledger_immutable'], ['AuditLog', 'trg_audit_log_immutable'], ['PurchaseOrderApproval', 'trg_po_approval_immutable']];
+// The audit log is never unlocked and its rows are never deleted (they record what the tests did).
+const IMMUTABLE = [['InventoryLedger', 'trg_inventory_ledger_immutable'], ['CpeSerialEvent', 'trg_cpe_serial_event_immutable'], ['PurchaseOrderApproval', 'trg_po_approval_immutable']];
 
 async function main() {
     const [mapFile, flag] = process.argv.slice(2);
     const commit = flag === '--commit';
     const fs = await import('node:fs');
     const map = JSON.parse(fs.readFileSync(mapFile, 'utf8'));
-    const ids: Record<string, string[]> = Object.fromEntries(Object.entries(map.ids as Record<string, string[]>).filter(([, v]) => v.length));
+    const ids: Record<string, string[]> = Object.fromEntries(Object.entries(map.ids as Record<string, string[]>).filter(([t, v]) => v.length && t !== 'AuditLog' && t !== 'User'));
     const { prisma } = await import('../src/lib/prisma');
     const report: any = { mode: commit ? 'COMMIT' : 'DRY RUN', deleted: {}, rounds: 0 };
     try {
@@ -37,12 +38,16 @@ async function main() {
             }
             const bad = await q(`SELECT name FROM "InventoryStore" WHERE id::text = ANY($1::text[]) AND NOT (name LIKE 'ZZ%' OR location = 'ZZTEST')`, ids.InventoryStore);
             if (bad.length) throw new Error(`GUARD: not a test store: ${bad.map((b) => b.name).join(', ')}`);
+            const badOpmc = await q(`SELECT rtom FROM "OPMC" WHERE id::text = ANY($1::text[]) AND rtom NOT LIKE 'ZZ%'`, ids.OPMC ?? []);
+            if (badOpmc.length) throw new Error(`GUARD: not a test RTOM: ${badOpmc.map((b) => b.rtom).join(', ')}`);
             const badUsers = await q(`SELECT username FROM "User" WHERE id::text = ANY($1::text[]) AND username NOT ILIKE 'zz%'`, ids.User ?? []);
             if (badUsers.length) throw new Error(`GUARD: not a test user: ${badUsers.map((b) => b.username).join(', ')}`);
 
             report.opmcUnlinked = (await q(`UPDATE "OPMC" SET "storeId" = NULL WHERE "storeId"::text = ANY($1::text[]) RETURNING rtom`, ids.InventoryStore)).map((r) => r.rtom);
             for (const [t, trg] of IMMUTABLE) await x(`ALTER TABLE "${t}" DISABLE TRIGGER ${trg}`);
-            if (ids.User) report.deleted._UserOpmcs = await x(`DELETE FROM "_UserOpmcs" WHERE "B"::text = ANY($1::text[]) OR "A"::text = ANY($1::text[])`, ids.User);
+            // user <-> RTOM links of the test RTOMs and the test users (the users themselves stay: audit rows refer to them)
+            const linkIds = [...(ids.OPMC ?? []), ...((map.ids.User as string[] | undefined) ?? [])];
+            if (linkIds.length) report.deleted._UserOpmcs = await x(`DELETE FROM "_UserOpmcs" WHERE "B"::text = ANY($1::text[]) OR "A"::text = ANY($1::text[])`, linkIds);
 
             // delete in rounds: a table whose rows are still referenced fails inside a savepoint and is tried again next round
             let left = Object.keys(ids);
@@ -77,8 +82,9 @@ async function main() {
                 (SELECT count(*) FROM "User" WHERE username ILIKE 'zz%')::int zz_users,
                 (SELECT count(*) FROM "ServiceOrder" WHERE "soNum" LIKE 'ZZ%')::int zz_sods,
                 (SELECT "storeId" FROM "OPMC" WHERE rtom = 'R-KX') rkx_store,
-                (SELECT count(*) FROM pg_trigger WHERE tgname IN ('trg_inventory_ledger_immutable','trg_audit_log_immutable','trg_po_approval_immutable') AND tgenabled = 'O')::int triggers_on`))[0];
-            if (report.after.triggers_on !== 3) throw new Error('CHECK: immutability triggers not back on');
+                (SELECT count(*) FROM pg_trigger WHERE tgname IN ('trg_inventory_ledger_immutable','trg_audit_log_immutable','trg_po_approval_immutable','trg_cpe_serial_event_immutable') AND tgenabled = 'O')::int triggers_on,
+                (SELECT count(*) FROM "OPMC" WHERE rtom LIKE 'ZZ%')::int zz_rtoms`))[0];
+            if (report.after.triggers_on !== 4) throw new Error('CHECK: immutability triggers not back on');
             if (!commit) throw new DryRun('dry run');
         }, { maxWait: 15000, timeout: 600000 });
     } catch (e: any) {

@@ -41,6 +41,8 @@ async function main() {
         add('ServiceOrder', sods.map((r) => r.id));
         const contractors = await q(`SELECT id::text FROM "Contractor" WHERE name LIKE 'ZZ%'`);
         add('Contractor', contractors.map((r) => r.id));
+        const opmcs = await q(`SELECT id::text FROM "OPMC" WHERE rtom LIKE 'ZZ%'`);
+        add('OPMC', opmcs.map((r) => r.id));
         out.seeds = { sods: sods.length, contractors: contractors.length, stores: stores.length, items: items.length, vendors: vendors.length, users: users.length };
 
         // walk children: any row whose FK points to a collected row is collected (but never walk INTO masters we did not seed)
