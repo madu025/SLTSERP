@@ -328,6 +328,32 @@ table td {
   line-height: 1.25 !important;
 }
 
+/* Completion form material list (SODMaterialMatrixGrid): sentence-case headings, group rows that do not stick, readable cells */
+table.sod-material th {
+  text-transform: none !important;
+  letter-spacing: normal !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  height: auto !important;
+  padding-top: 4px !important;
+  padding-bottom: 4px !important;
+}
+table.sod-material th.text-right {
+  text-align: right !important;
+}
+table.sod-material tbody th {
+  position: static !important;
+  background-color: #f1f5f9 !important;
+}
+.dark table.sod-material tbody th {
+  background-color: rgb(var(--color-sidebar)) !important;
+}
+table.sod-material td {
+  font-size: 13px !important;
+  padding-top: 3px !important;
+  padding-bottom: 3px !important;
+}
+
 /* Install Closed sheet (SODSheetTable): narrower cells, and one-line rows in the compact row height */
 table.sod-sheet td {
   padding-left: 6px !important;

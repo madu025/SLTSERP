@@ -207,8 +207,8 @@ export default function OrderActionModal({
                 )}
             >
                 {/* Header with Title and Order Badges */}
-                <div className="relative p-6 pb-4 flex-shrink-0 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
-                    <div className="absolute top-4 right-4 z-10 flex items-center gap-3">
+                <div className="relative px-4 py-3 flex-shrink-0 bg-white dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800">
+                    <div className="absolute top-2 right-2 z-10 flex items-center gap-3">
                         <button 
                             type="button"
                             onClick={onClose} 
@@ -218,20 +218,14 @@ export default function OrderActionModal({
                         </button>
                     </div>
                     
-                    <div className="flex flex-col gap-1.5 mr-16">
-                        <div className="flex items-center gap-2">
-                            <span className="px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider bg-blue-600 text-white rounded-md font-mono">
-                                {orderData?.soNum || 'SERVICE ORDER'}
-                            </span>
-                            {orderData?.sltsStatus && (
-                                <span className="px-2 py-0.5 text-[10px] font-bold uppercase rounded border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800">
-                                    {orderData.sltsStatus}
-                                </span>
-                            )}
-                        </div>
-                        <DialogTitle className="text-lg font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
-                            {orderData?.sltsStatus === 'COMPLETED' ? `Update Complete Order` : title}
+                    <div className="flex flex-col gap-0.5 mr-12">
+                        <DialogTitle className="text-base font-semibold text-slate-900 dark:text-white">
+                            {orderData?.sltsStatus === 'COMPLETED' ? 'Update completed order' : title}
                         </DialogTitle>
+                        <p className="text-sm text-slate-700 dark:text-slate-300">
+                            <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">{orderData?.soNum || 'Service order'}</span>
+                            {orderData?.sltsStatus && <span className="ml-2">{orderData.sltsStatus.replace(/_/g, ' ').toLowerCase()}</span>}
+                        </p>
                     </div>
                 </div>
 

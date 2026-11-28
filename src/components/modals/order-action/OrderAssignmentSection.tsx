@@ -39,40 +39,42 @@ export function OrderAssignmentSection({
     const availableTeams = selectedContractor?.teams || [];
 
     return (
-        <div className="space-y-2.5">
-            <div className="flex p-0.5 bg-slate-100 dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700">
+        <div className="space-y-1.5">
+            <div className="inline-flex rounded border border-slate-300 dark:border-slate-700 text-xs" role="group" aria-label="Who did the work">
                 <button
                     type="button"
                     onClick={() => onAssignmentTypeChange('CONTRACTOR')}
+                    aria-pressed={assignmentType === 'CONTRACTOR'}
                     className={cn(
-                        "flex-1 h-9 text-sm font-bold rounded transition-all flex items-center justify-center gap-2",
-                        assignmentType === 'CONTRACTOR' 
-                            ? "bg-blue-600 text-white shadow-sm" 
-                            : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+                        "px-2.5 py-1 font-semibold rounded-l",
+                        assignmentType === 'CONTRACTOR'
+                            ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                            : "bg-white text-slate-800 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-200"
                     )}
                 >
-                    Assign Contractor
+                    Contractor
                 </button>
                 <button
                     type="button"
                     onClick={() => onAssignmentTypeChange('DIRECT_TEAM')}
+                    aria-pressed={assignmentType === 'DIRECT_TEAM'}
                     className={cn(
-                        "flex-1 h-9 text-sm font-bold rounded transition-all flex items-center justify-center gap-2",
-                        assignmentType === 'DIRECT_TEAM' 
-                            ? "bg-blue-600 text-white shadow-sm" 
-                            : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+                        "px-2.5 py-1 font-semibold rounded-r border-l border-slate-300 dark:border-slate-700",
+                        assignmentType === 'DIRECT_TEAM'
+                            ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                            : "bg-white text-slate-800 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-200"
                     )}
                 >
-                    Assign Direct Team
+                    Direct team
                 </button>
             </div>
 
             {assignmentType === 'CONTRACTOR' ? (
-                <div className="grid grid-cols-1 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div className="space-y-1 min-w-0">
-                        <Label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">Contractor</Label>
+                        <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Contractor</Label>
                         <Select value={selectedContractorId} onValueChange={onContractorChange}>
-                            <SelectTrigger className="w-full h-10 border-slate-300 dark:border-slate-700 text-sm bg-white dark:bg-slate-900">
+                            <SelectTrigger className="w-full h-8 border-slate-300 dark:border-slate-700 text-sm bg-white dark:bg-slate-900">
                                 <SelectValue placeholder="Select Contractor" />
                             </SelectTrigger>
                             <SelectContent className="max-h-[200px]">
@@ -84,9 +86,9 @@ export function OrderAssignmentSection({
                     </div>
 
                     <div className="space-y-1 min-w-0">
-                        <Label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">Team</Label>
+                        <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Team</Label>
                         <Select value={selectedTeamId} onValueChange={onTeamChange} disabled={!selectedContractorId}>
-                            <SelectTrigger className="w-full h-10 border-slate-300 dark:border-slate-700 text-sm bg-white dark:bg-slate-900">
+                            <SelectTrigger className="w-full h-8 border-slate-300 dark:border-slate-700 text-sm bg-white dark:bg-slate-900">
                                 <SelectValue placeholder={availableTeams.length > 0 ? "Select Team" : "No Teams found"} />
                             </SelectTrigger>
                             <SelectContent className="max-h-[200px]">
@@ -98,7 +100,7 @@ export function OrderAssignmentSection({
                             </SelectContent>
                         </Select>
                         {selectedTeamId && availableTeams.find(t => t.id === selectedTeamId) && !availableTeams.find(t => t.id === selectedTeamId)?.sltCode && (
-                            <div className="flex items-center gap-1 text-[9px] text-red-500 mt-0.5 leading-none">
+                            <div className="flex items-center gap-1 text-xs text-red-700 dark:text-red-400 mt-0.5 leading-none">
                                 <Info className="w-2.5 h-2.5" />
                                 <span>Team lacks SLT Verification Code</span>
                             </div>
@@ -107,12 +109,12 @@ export function OrderAssignmentSection({
                 </div>
             ) : (
                 <div className="space-y-1 min-w-0">
-                    <Label className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">Direct Team Name / Identifier</Label>
-                    <Input 
-                        placeholder="e.g. SLT Maintenance Team A" 
+                    <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Direct team name</Label>
+                    <Input
+                        placeholder="e.g. SLT Maintenance Team A"
                         value={directTeamName}
                         onChange={(e) => onDirectTeamNameChange(e.target.value)}
-                        className="h-10 text-sm bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700"
+                        className="h-8 text-sm bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700"
                     />
                 </div>
             )}

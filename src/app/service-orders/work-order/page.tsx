@@ -752,7 +752,7 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
                         }
                         setShowActionModal(false);
                     }}
-                    title={'COMPLETE ORDER'} 
+                    title={'Complete order'} 
                     isComplete 
                 />
                 <ExcelImportModal isOpen={showExcelModal} onClose={() => setShowExcelModal(false)} onImportSuccess={() => queryClient.invalidateQueries({ queryKey: ["service-orders"] })} />

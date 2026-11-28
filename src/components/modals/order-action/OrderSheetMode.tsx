@@ -3,7 +3,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { format } from "date-fns";
 import { 
-    CalendarIcon, Trash2, CheckCircle2, Import, Grid3X3, Table2
+    CalendarIcon, Trash2, CheckCircle2, Import
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ import { OrderAssignmentSection } from "./OrderAssignmentSection";
 import { MATERIAL_CATEGORY_ORDER } from "@/config/inventory-categories";
 import { toast } from "sonner";
 import { useQuery } from "@tanstack/react-query";
-import { SODMaterialMatrixGrid, type StockByCode, type SltByCode } from "./SODMaterialMatrixGrid";
+import { SODMaterialMatrixGrid, matrixSummary, type StockByCode, type SltByCode } from "./SODMaterialMatrixGrid";
 import { CpeSerialAssist } from "@/components/cpe/useCpeSerialCheck";
 
 interface MaterialContextResponse {
@@ -229,62 +229,46 @@ export function OrderSheetMode({
         }
     };
 
-    return (
-        <div ref={gridContainerRef} className="flex flex-col flex-1 min-h-0 bg-slate-100 dark:bg-slate-950 font-sans text-xs select-none">
-            {/* flex-1 + min-h-0 (not h-full): the drawer header sits above this block, so h-full pushed the footer with COMPLETE ORDER off screen */}
-            {/* Main Spreadsheet Grid Container */}
-            <div className="flex-1 overflow-y-auto p-2 space-y-2">
-                
-                {/* SECTION 1: ASSIGNMENT & DATE SPREADSHEET CARD */}
-                <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg shadow-sm overflow-hidden">
-                    <div className="bg-slate-800 text-white px-3 py-1 font-bold uppercase tracking-wider text-[10px] flex items-center justify-between">
-                        <span>1. Assignment & Date Controls</span>
-                        <span className="text-[9px] text-slate-400 font-mono">Row Group #01</span>
-                    </div>
+    const matrixMode = (state.materialViewMode ?? 'MATRIX') === 'MATRIX';
+    const matrix = matrixSummary(state.matrixValues ?? {}, state.matrixPoleNumber ?? "");
+    const qty = (v?: string) => parseFloat(v || '0') || 0;
+    const tableDropWire = state.extendedMaterialRows.reduce((s, r) => s + qty(r.f1Qty) + qty(r.g1Qty), 0);
+    const tableItems = state.extendedMaterialRows.filter((r) => r.itemId && (qty(r.usedQty) + qty(r.f1Qty) + qty(r.g1Qty) + qty(r.wastageQty) > 0)).length;
+    const serialCount = (state.ontSerialNumber.trim() ? 1 : 0) + state.iptvSerials.filter((s) => s.trim()).length + (state.phoneSerialNumber?.trim() ? 1 : 0);
+    const itemCount = matrixMode ? matrix.usedItems : tableItems;
+    const dropWire = matrixMode ? matrix.totalDw : tableDropWire;
+    const needsContractor = state.assignmentType === 'CONTRACTOR' && !state.selectedContractorId;
+    const stbRows = state.iptvSerials.length > 0 ? state.iptvSerials : [""];
+    const inputCls = "h-8 min-w-0 flex-1 text-sm font-mono uppercase bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700";
 
-                    <div className="p-2 grid grid-cols-1 md:grid-cols-3 gap-2 bg-slate-50/50 dark:bg-slate-900/50">
-                        {/* Cell 1: Date with Custom Date Picker Popover */}
-                        <div className="bg-white dark:bg-slate-900 p-1.5 rounded border border-slate-200 dark:border-slate-800 space-y-1">
-                            <label className="text-[9px] font-bold text-slate-500 uppercase block">Completion Date</label>
+    return (
+        <div ref={gridContainerRef} className="flex flex-col flex-1 min-h-0 bg-white dark:bg-slate-950 font-sans text-sm">
+            {/* flex-1 + min-h-0 (not h-full): the drawer header sits above this block, so h-full pushed the footer with the Complete button off screen */}
+            <div className="flex-1 overflow-y-auto">
+
+                <Section title="When and who">
+                    <div className="grid gap-3 md:grid-cols-[auto_minmax(0,1fr)_200px]">
+                        <div className="space-y-1">
+                            <span className="block text-xs font-semibold text-slate-700 dark:text-slate-300">Completion date</span>
                             <div className="flex gap-1">
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant={state.date && format(state.date, "yyyy-MM-dd") === todayStr ? "default" : "outline"}
-                                    onClick={() => controls.setDate(new Date())}
-                                    className="h-7 text-xs flex-1 font-bold px-1"
-                                    data-sheet-row={1}
-                                    data-sheet-col={1}
-                                    onKeyDown={(e) => handleGridKeyDown(e, 1, 1)}
-                                >
-                                    Today
-                                </Button>
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant={state.date && format(state.date, "yyyy-MM-dd") === yesterdayStr ? "default" : "outline"}
-                                    onClick={() => {
-                                        const d = new Date();
-                                        d.setDate(d.getDate() - 1);
-                                        controls.setDate(d);
-                                    }}
-                                    className="h-7 text-xs flex-1 font-bold px-1"
-                                    data-sheet-row={1}
-                                    data-sheet-col={2}
-                                    onKeyDown={(e) => handleGridKeyDown(e, 1, 2)}
-                                >
-                                    Yesterday
-                                </Button>
+                                {([["Today", todayStr, 0], ["Yesterday", yesterdayStr, 1]] as const).map(([label, day, back], i) => (
+                                    <button key={label} type="button"
+                                        onClick={() => { const d = new Date(); d.setDate(d.getDate() - back); controls.setDate(d); }}
+                                        aria-pressed={!!state.date && format(state.date, "yyyy-MM-dd") === day}
+                                        className={cn("h-8 rounded border px-2.5 text-sm font-semibold",
+                                            state.date && format(state.date, "yyyy-MM-dd") === day
+                                                ? "border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900"
+                                                : "border-slate-300 bg-white text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200")}
+                                        data-sheet-row={1} data-sheet-col={i + 1} onKeyDown={(e) => handleGridKeyDown(e, 1, i + 1)}>
+                                        {label}
+                                    </button>
+                                ))}
                                 <Popover>
                                     <PopoverTrigger asChild>
-                                        <Button 
-                                            variant="outline" 
-                                            size="sm" 
-                                            className="h-7 text-xs flex-1 font-semibold justify-start text-left px-1.5"
-                                        >
-                                            <CalendarIcon className="mr-1 h-3 w-3 text-blue-500 shrink-0" />
-                                            <span className="truncate">{state.date ? format(state.date, "MMM dd") : "Custom"}</span>
-                                        </Button>
+                                        <button type="button" className="inline-flex h-8 items-center gap-1 rounded border border-slate-300 bg-white px-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                                            <CalendarIcon className="h-3.5 w-3.5" />
+                                            {state.date ? format(state.date, "dd MMM") : "Pick a date"}
+                                        </button>
                                     </PopoverTrigger>
                                     <PopoverContent className="w-auto p-0 z-50">
                                         <Calendar mode="single" selected={state.date} onSelect={controls.setDate} />
@@ -292,391 +276,141 @@ export function OrderSheetMode({
                                 </Popover>
                             </div>
                         </div>
-
-                        {/* Cell 2: Assignment */}
-                        <div className="bg-white dark:bg-slate-900 p-1.5 rounded border border-slate-200 dark:border-slate-800 space-y-1">
-                            <label className="text-[9px] font-bold text-slate-500 uppercase block">Team / Contractor</label>
-                            <OrderAssignmentSection
-                                assignmentType={state.assignmentType}
-                                onAssignmentTypeChange={controls.setAssignmentType}
-                                selectedContractorId={state.selectedContractorId}
-                                onContractorChange={controls.setSelectedContractorId}
-                                selectedTeamId={state.selectedTeamId}
-                                onTeamChange={controls.setSelectedTeamId}
-                                directTeamName={state.directTeamName}
-                                onDirectTeamNameChange={controls.setDirectTeamName}
-                                contractors={contractors}
-                            />
-                        </div>
-
-                        {/* Cell 3: DP Details */}
-                        <div className="bg-white dark:bg-slate-900 p-1.5 rounded border border-slate-200 dark:border-slate-800 space-y-1">
-                            <label className="text-[9px] font-bold text-slate-500 uppercase block">Distribution Point (DP)</label>
-                            <Input 
-                                value={state.dpDetails}
-                                onChange={e => controls.setDpDetails(e.target.value)}
-                                placeholder="e.g. DP-NCH-0501"
-                                className="h-7 text-xs font-mono bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800"
-                                data-sheet-row={1}
-                                data-sheet-col={3}
-                                onKeyDown={(e) => handleGridKeyDown(e, 1, 3)}
-                            />
+                        <OrderAssignmentSection
+                            assignmentType={state.assignmentType}
+                            onAssignmentTypeChange={controls.setAssignmentType}
+                            selectedContractorId={state.selectedContractorId}
+                            onContractorChange={controls.setSelectedContractorId}
+                            selectedTeamId={state.selectedTeamId}
+                            onTeamChange={controls.setSelectedTeamId}
+                            directTeamName={state.directTeamName}
+                            onDirectTeamNameChange={controls.setDirectTeamName}
+                            contractors={contractors}
+                        />
+                        <div className="space-y-1">
+                            <label htmlFor="sod-dp" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">Distribution point (DP)</label>
+                            <Input id="sod-dp" value={state.dpDetails} onChange={(e) => controls.setDpDetails(e.target.value)} placeholder="e.g. DP-NCH-0501"
+                                className="h-8 text-sm font-mono bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700"
+                                data-sheet-row={1} data-sheet-col={3} onKeyDown={(e) => handleGridKeyDown(e, 1, 3)} />
                         </div>
                     </div>
-                </div>
+                </Section>
 
-                {/* SECTION 2: DEVICE & SERIAL NUMBERS SPREADSHEET GRID */}
-                <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg shadow-sm overflow-hidden">
-                    <div className="bg-slate-800 text-white px-3 py-1 font-bold uppercase tracking-wider text-[10px] flex items-center justify-between">
-                        <span className="flex items-center gap-2">
-                            <span>2. Device Serials & CPE Fast Input</span>
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                            <Button 
-                                type="button" 
-                                size="sm" 
-                                variant="secondary" 
-                                onClick={controls.addIptvSerial}
-                                className="h-5 text-[9px] font-bold px-1.5 bg-purple-600 text-white hover:bg-purple-500"
-                            >
-                                + STB Serial
-                            </Button>
-                            <Button 
-                                type="button" 
-                                size="sm" 
-                                variant="secondary" 
-                                onClick={() => controls.addCollectedCpeWithType('ONT')}
-                                className="h-5 text-[9px] font-bold px-1.5 bg-indigo-600 text-white hover:bg-indigo-500"
-                            >
-                                + Old CPE
-                            </Button>
-                        </div>
-                    </div>
+                <Section title="Devices">
+                    <div className="space-y-2.5">
+                        <DeviceRow label="ONT">
+                            <div className="flex flex-wrap items-center gap-1">
+                                <Input value={state.ontSerialNumber} onChange={(e) => controls.setOntSerialNumber(e.target.value.toUpperCase())}
+                                    placeholder="Scan or type the ONT serial" aria-label="ONT (Router) Serial Number" className={inputCls}
+                                    data-sheet-row={2} data-sheet-col={1} onKeyDown={(e) => handleGridKeyDown(e, 2, 1)} />
+                                <CpeSerialAssist serial={state.ontSerialNumber} onScanned={controls.setOntSerialNumber} serviceOrderId={orderData?.id} cpeType="ONT" contractorId={state.selectedContractorId || null} reuse={state.ontType === 'EXISTING'} />
+                            </div>
+                            <Segmented label="ONT" value={state.ontType} onChange={(v) => controls.setOntType(v)} options={[['NEW', 'New'], ['EXISTING', 'Existing / Re-use']]} />
+                        </DeviceRow>
 
-                    <div className="p-2 space-y-2">
-                        {/* ONT Serial Input */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 bg-slate-50 dark:bg-slate-900/50 p-1.5 rounded border border-slate-200 dark:border-slate-800">
-                            <div>
-                                <label className="text-[9px] font-extrabold text-slate-600 dark:text-slate-300 uppercase block mb-0.5">
-                                    ONT (Router) Serial Number
-                                </label>
+                        {stbRows.map((serial, idx) => (
+                            <DeviceRow key={idx} label={stbRows.length > 1 ? `STB ${idx + 1}` : 'STB'}>
                                 <div className="flex flex-wrap items-center gap-1">
-                                    <Input 
-                                        value={state.ontSerialNumber}
-                                        onChange={e => controls.setOntSerialNumber(e.target.value.toUpperCase())}
-                                        placeholder="Scan or enter/paste ONT serial..."
-                                        className="h-7 min-w-0 flex-1 text-xs font-mono font-bold uppercase bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700"
-                                        data-sheet-row={2}
-                                        data-sheet-col={1}
-                                        onKeyDown={(e) => handleGridKeyDown(e, 2, 1)}
-                                    />
-                                    {/* SLT CPE Locator: camera scan and the register's answer (phase 1 shows it only) */}
-                                    <CpeSerialAssist serial={state.ontSerialNumber} onScanned={controls.setOntSerialNumber} serviceOrderId={orderData?.id} cpeType="ONT" contractorId={state.selectedContractorId || null} reuse={state.ontType === 'EXISTING'} />
+                                    <Input value={serial} onChange={(e) => controls.setIptvSerial(idx, e.target.value.toUpperCase())} onPaste={(e) => handleIptvPaste(e, idx)}
+                                        placeholder={idx === 0 ? "Scan or type the STB serial (paste several at once)" : `STB serial ${idx + 1}`} aria-label={`STB serial ${idx + 1}`} className={inputCls}
+                                        data-sheet-row={3 + idx} data-sheet-col={1} onKeyDown={(e) => handleGridKeyDown(e, 3 + idx, 1)} />
+                                    <CpeSerialAssist serial={serial} onScanned={(v) => controls.setIptvSerial(idx, v)} serviceOrderId={orderData?.id} cpeType="STB" contractorId={state.selectedContractorId || null} reuse={(state.stbType || 'NEW') === 'EXISTING'} />
+                                    {state.iptvSerials.length > 1 && (
+                                        <button type="button" onClick={() => controls.removeIptvSerial(idx)} aria-label={`Remove STB ${idx + 1}`} className="inline-flex h-7 w-7 items-center justify-center rounded text-slate-600 hover:bg-red-50 hover:text-red-700">
+                                            <Trash2 className="h-3.5 w-3.5" />
+                                        </button>
+                                    )}
                                 </div>
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <div className="w-full">
-                                    <label className="text-[9px] font-bold text-slate-500 uppercase block mb-0.5">ONT Type</label>
-                                    <div className="flex gap-1">
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant={state.ontType === 'NEW' ? 'default' : 'outline'}
-                                            onClick={() => controls.setOntType('NEW')}
-                                            className="h-7 text-xs flex-1 font-bold"
-                                        >
-                                            New Unit
-                                        </Button>
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant={state.ontType === 'EXISTING' ? 'default' : 'outline'}
-                                            onClick={() => controls.setOntType('EXISTING')}
-                                            className="h-7 text-xs flex-1 font-bold"
-                                        >
-                                            Existing / Re-use
-                                        </Button>
-                                    </div>
-                                </div>
-                            </div>
+                                {idx === 0 ? (
+                                    <Segmented label="STB" value={state.stbType || 'NEW'} onChange={(v) => controls.setStbType?.(v)} options={[['NEW', 'New'], ['EXISTING', 'Existing / Re-use']]} />
+                                ) : <span />}
+                            </DeviceRow>
+                        ))}
+                        <div className="sm:pl-[76px]">
+                            <button type="button" onClick={controls.addIptvSerial} className="text-sm font-semibold text-blue-700 hover:underline dark:text-blue-400">+ Add another STB</button>
                         </div>
 
-                        {/* IPTV / STB Serials Grid - Always visible in Section 2 */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 bg-slate-50 dark:bg-slate-900/50 p-1.5 rounded border border-slate-200 dark:border-slate-800">
-                            <div>
-                                <div className="flex items-center justify-between mb-0.5">
-                                    <label className="text-[9px] font-extrabold text-purple-700 dark:text-purple-400 uppercase block">
-                                        STB (IPTV) Serial Number(s)
-                                    </label>
-                                    <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="ghost"
-                                        onClick={controls.addIptvSerial}
-                                        className="h-4 text-[9px] font-bold text-purple-600 hover:text-purple-700 hover:bg-purple-50 p-0 px-1"
-                                    >
-                                        + Add STB Row
-                                    </Button>
-                                </div>
-                                <div className="space-y-1">
-                                    {(state.iptvSerials.length > 0 ? state.iptvSerials : [""]).map((serial, idx) => (
-                                        <div key={idx} className="flex flex-wrap gap-1 items-center">
-                                            {state.iptvSerials.length > 1 && (
-                                                <span className="text-[10px] font-mono text-slate-400 w-4">#{idx + 1}</span>
-                                            )}
-                                            <Input 
-                                                value={serial}
-                                                onChange={e => controls.setIptvSerial(idx, e.target.value.toUpperCase())}
-                                                onPaste={e => handleIptvPaste(e, idx)}
-                                                placeholder={`Enter/paste STB serial #${idx + 1}...`}
-                                                className="h-7 min-w-0 flex-1 text-xs font-mono font-bold uppercase bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700"
-                                                data-sheet-row={3 + idx}
-                                                data-sheet-col={1}
-                                                onKeyDown={(e) => handleGridKeyDown(e, 3 + idx, 1)}
-                                            />
-                                            <CpeSerialAssist serial={serial} onScanned={(v) => controls.setIptvSerial(idx, v)} serviceOrderId={orderData?.id} cpeType="STB" contractorId={state.selectedContractorId || null} reuse={(state.stbType || 'NEW') === 'EXISTING'} />
-                                            {state.iptvSerials.length > 1 && (
-                                                <Button
-                                                    type="button"
-                                                    variant="ghost"
-                                                    size="icon"
-                                                    onClick={() => controls.removeIptvSerial(idx)}
-                                                    className="h-6 w-6 text-rose-500 hover:bg-rose-50 rounded shrink-0"
-                                                >
-                                                    ✕
-                                                </Button>
-                                            )}
-                                        </div>
+                        {controls.setPhoneType && (
+                            <DeviceRow label="Phone">
+                                <Input value={state.phoneSerialNumber || ''} onChange={(e) => controls.setPhoneSerialNumber?.(e.target.value.toUpperCase())}
+                                    placeholder="Phone serial (optional)" aria-label="Phone serial" className={inputCls} />
+                                <Segmented label="Phone" value={state.phoneType || 'NEW'} onChange={(v) => controls.setPhoneType?.(v)} options={[['NEW', 'New'], ['EXISTING', 'Re-use']]} />
+                            </DeviceRow>
+                        )}
+
+                        {/* Old devices collected from the customer: they go on the Collected CPE Handing Over Form */}
+                        <div className="rounded border border-slate-200 dark:border-slate-700">
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-900">
+                                <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">Taken back from the customer</span>
+                                <div className="flex gap-1">
+                                    {(['ONT', 'STB', 'PHONE'] as const).map((t) => (
+                                        <button key={t} type="button" onClick={() => controls.addCollectedCpeWithType(t)}
+                                            className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                                            + {t === 'PHONE' ? 'Phone' : t}
+                                        </button>
                                     ))}
                                 </div>
                             </div>
-                            <div className="flex items-center gap-2">
-                                <div className="w-full">
-                                    <label className="text-[9px] font-bold text-slate-500 uppercase block mb-0.5">STB Instrument Type</label>
-                                    <div className="flex gap-1">
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant={(state.stbType || 'NEW') === 'NEW' ? 'default' : 'outline'}
-                                            onClick={() => controls.setStbType && controls.setStbType('NEW')}
-                                            className={cn(
-                                                "h-7 text-xs flex-1 font-bold",
-                                                (state.stbType || 'NEW') === 'NEW' && "bg-purple-600 hover:bg-purple-700 text-white"
-                                            )}
-                                        >
-                                            New Unit
-                                        </Button>
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant={(state.stbType || 'NEW') === 'EXISTING' ? 'default' : 'outline'}
-                                            onClick={() => controls.setStbType && controls.setStbType('EXISTING')}
-                                            className={cn(
-                                                "h-7 text-xs flex-1 font-bold",
-                                                (state.stbType || 'NEW') === 'EXISTING' && "bg-purple-600 hover:bg-purple-700 text-white"
-                                            )}
-                                        >
-                                            Existing / Re-use
-                                        </Button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Phone / Voice Instrument Installation - Only show if controlled or needed */}
-                        {controls.setPhoneType && (
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 bg-slate-50 dark:bg-slate-900/50 p-1.5 rounded border border-slate-200 dark:border-slate-800">
-                                <div>
-                                    <label className="text-[9px] font-extrabold text-emerald-700 dark:text-emerald-400 uppercase block mb-0.5">
-                                        Phone / Voice Instrument Serial
-                                    </label>
-                                    <Input 
-                                        value={state.phoneSerialNumber || ''}
-                                        onChange={e => controls.setPhoneSerialNumber && controls.setPhoneSerialNumber(e.target.value.toUpperCase())}
-                                        placeholder="Phone serial number (optional)..."
-                                        className="h-7 text-xs font-mono font-bold uppercase bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700"
-                                    />
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    <div className="w-full">
-                                        <label className="text-[9px] font-bold text-slate-500 uppercase block mb-0.5">Phone Instrument Type</label>
-                                        <div className="flex gap-1">
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                variant={(state.phoneType || 'NEW') === 'NEW' ? 'default' : 'outline'}
-                                                onClick={() => controls.setPhoneType && controls.setPhoneType('NEW')}
-                                                className="h-7 text-xs flex-1 font-bold"
-                                            >
-                                                New Phone
-                                            </Button>
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                variant={(state.phoneType || 'NEW') === 'EXISTING' ? 'default' : 'outline'}
-                                                onClick={() => controls.setPhoneType && controls.setPhoneType('EXISTING')}
-                                                className="h-7 text-xs flex-1 font-bold"
-                                            >
-                                                Re-use Phone
-                                            </Button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        )}
-
-                        {/* CPE Recovery (Collected Faulty Devices) - Only show if populated */}
-                        {state.collectedCpes.length > 0 && (
-                            <div className="bg-slate-50 dark:bg-slate-900/50 p-1.5 rounded border border-slate-200 dark:border-slate-800 space-y-1">
-                                <div className="flex items-center justify-between">
-                                    <label className="text-[9px] font-extrabold text-slate-700 dark:text-slate-200 uppercase block">
-                                        Collected Old CPE Recovery
-                                    </label>
-                                    <div className="flex gap-1">
-                                        <Button type="button" variant="outline" size="sm" className="h-5 text-[9px] font-bold px-1" onClick={() => controls.addCollectedCpeWithType('ONT')}>+ ONT</Button>
-                                        <Button type="button" variant="outline" size="sm" className="h-5 text-[9px] font-bold px-1" onClick={() => controls.addCollectedCpeWithType('STB')}>+ STB</Button>
-                                        <Button type="button" variant="outline" size="sm" className="h-5 text-[9px] font-bold px-1" onClick={() => controls.addCollectedCpeWithType('PHONE')}>+ Phone</Button>
-                                    </div>
-                                </div>
-
-                                <div className="space-y-1">
+                            {state.collectedCpes.length === 0 ? (
+                                <p className="px-2.5 py-2 text-sm text-slate-700 dark:text-slate-300">None. Add the old device if one was replaced or taken back on an upgrade.</p>
+                            ) : (
+                                <div className="divide-y divide-slate-100 dark:divide-slate-800">
                                     {state.collectedCpes.map((cpe, idx) => (
-                                        <div key={idx} className="grid grid-cols-12 gap-1 items-center bg-white dark:bg-slate-900 p-1 rounded border border-slate-200 dark:border-slate-800">
-                                            <div className="col-span-3">
-                                                <select
-                                                    value={cpe.deviceType}
-                                                    onChange={e => controls.updateCollectedCpeRow(idx, 'deviceType', e.target.value)}
-                                                    className="w-full h-6 px-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded text-[10px] font-bold"
-                                                >
-                                                    <option value="ONT">ONT (Router)</option>
-                                                    <option value="STB">STB (Set-Top)</option>
-                                                    <option value="PHONE">Phone (Landline)</option>
-                                                </select>
-                                            </div>
-                                            <div className="col-span-6 space-y-1">
-                                                <Input
-                                                    placeholder={cpe.serialUnreadable ? "NOT CLEAR (serial cannot be read)" : "Old Device Serial"}
-                                                    value={cpe.serialUnreadable ? "" : cpe.serialNumber}
-                                                    disabled={!!cpe.serialUnreadable}
-                                                    onChange={e => controls.updateCollectedCpeRow(idx, 'serialNumber', e.target.value.toUpperCase())}
-                                                    className="h-6 text-xs font-mono uppercase bg-white dark:bg-slate-900"
-                                                />
+                                        <div key={idx} className="grid gap-1.5 px-2.5 py-2 sm:grid-cols-[110px_minmax(0,1fr)_110px_32px] sm:items-start">
+                                            <select value={cpe.deviceType} onChange={(e) => controls.updateCollectedCpeRow(idx, 'deviceType', e.target.value)} aria-label="Device type"
+                                                className="h-8 rounded border border-slate-300 bg-white px-1.5 text-sm dark:border-slate-700 dark:bg-slate-900">
+                                                <option value="ONT">ONT (Router)</option>
+                                                <option value="STB">STB (Set-Top)</option>
+                                                <option value="PHONE">Phone (Landline)</option>
+                                            </select>
+                                            <div className="space-y-1">
+                                                <Input placeholder={cpe.serialUnreadable ? "NOT CLEAR (serial cannot be read)" : "Old device serial"} value={cpe.serialUnreadable ? "" : cpe.serialNumber}
+                                                    disabled={!!cpe.serialUnreadable} onChange={(e) => controls.updateCollectedCpeRow(idx, 'serialNumber', e.target.value.toUpperCase())}
+                                                    aria-label="Old device serial" className="h-8 text-sm font-mono uppercase bg-white dark:bg-slate-900" />
                                                 {/* Collected CPE Handing Over Form: model, a serial that cannot be read (NOT CLEAR), and the PSTN number if it differs */}
-                                                <div className="flex flex-wrap items-center gap-1">
-                                                    <Input placeholder="Model (e.g. TP LINK)" value={cpe.model ?? ""} onChange={e => controls.updateCollectedCpeRow(idx, 'model', e.target.value.toUpperCase())} className="h-6 w-28 text-[10px] bg-white dark:bg-slate-900" />
-                                                    <Input placeholder="PSTN no. (if different)" value={cpe.pstnNumber ?? ""} onChange={e => controls.updateCollectedCpeRow(idx, 'pstnNumber', e.target.value)} className="h-6 w-32 text-[10px] bg-white dark:bg-slate-900" />
-                                                    <label className="flex items-center gap-1 text-[10px] font-bold text-slate-800 dark:text-slate-200">
-                                                        <input type="checkbox" checked={!!cpe.serialUnreadable} onChange={e => controls.updateCollectedCpeRow(idx, 'serialUnreadable', e.target.checked)} />
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    <Input placeholder="Model (e.g. TP LINK)" value={cpe.model ?? ""} onChange={(e) => controls.updateCollectedCpeRow(idx, 'model', e.target.value.toUpperCase())} aria-label="Model" className="h-7 w-32 text-xs bg-white dark:bg-slate-900" />
+                                                    <Input placeholder="PSTN no. (if different)" value={cpe.pstnNumber ?? ""} onChange={(e) => controls.updateCollectedCpeRow(idx, 'pstnNumber', e.target.value)} aria-label="PSTN number" className="h-7 w-36 text-xs bg-white dark:bg-slate-900" />
+                                                    <label className="flex items-center gap-1 text-xs font-semibold text-slate-800 dark:text-slate-200">
+                                                        <input type="checkbox" checked={!!cpe.serialUnreadable} onChange={(e) => controls.updateCollectedCpeRow(idx, 'serialUnreadable', e.target.checked)} />
                                                         Serial not readable
                                                     </label>
                                                 </div>
                                             </div>
-                                            <div className="col-span-2">
-                                                <select
-                                                    value={cpe.condition}
-                                                    onChange={e => controls.updateCollectedCpeRow(idx, 'condition', e.target.value)}
-                                                    className="w-full h-6 px-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded text-[10px]"
-                                                >
-                                                    <option value="FAULTY">Faulty</option>
-                                                    <option value="WORKING">Working</option>
-                                                </select>
-                                            </div>
-                                            <div className="col-span-1 text-center">
-                                                <Button 
-                                                    type="button" 
-                                                    variant="ghost" 
-                                                    size="icon" 
-                                                    className="h-5 w-5 text-rose-500 hover:bg-rose-50 rounded" 
-                                                    onClick={() => controls.removeCollectedCpeRow(idx)}
-                                                >
-                                                    ✕
-                                                </Button>
-                                            </div>
+                                            <select value={cpe.condition} onChange={(e) => controls.updateCollectedCpeRow(idx, 'condition', e.target.value)} aria-label="Condition"
+                                                className="h-8 rounded border border-slate-300 bg-white px-1.5 text-sm dark:border-slate-700 dark:bg-slate-900">
+                                                <option value="FAULTY">Faulty</option>
+                                                <option value="WORKING">Working</option>
+                                            </select>
+                                            <button type="button" onClick={() => controls.removeCollectedCpeRow(idx)} aria-label="Remove this device" className="inline-flex h-8 w-8 items-center justify-center rounded text-slate-600 hover:bg-red-50 hover:text-red-700">
+                                                <Trash2 className="h-3.5 w-3.5" />
+                                            </button>
                                         </div>
                                     ))}
                                 </div>
-                            </div>
-                        )}
-                    </div>
-                </div>
-
-                {/* SECTION 3: MATERIALS USAGE & INFRASTRUCTURE SPREADSHEET TABLE */}
-                <div className="bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-lg shadow-sm overflow-hidden">
-                    <div className="bg-slate-800 text-white px-3 py-1.5 font-bold uppercase tracking-wider text-[10px] flex items-center justify-between flex-wrap gap-2">
-                        <div className="flex items-center gap-2">
-                            <span>3. Material Usage & Infrastructure</span>
-                            {/* View Mode Switcher */}
-                            <div className="flex items-center bg-slate-900 rounded p-0.5 border border-slate-700 ml-2">
-                                <button
-                                    type="button"
-                                    onClick={() => controls.setMaterialViewMode?.('MATRIX')}
-                                    className={cn(
-                                        "px-2 py-0.5 rounded text-[9px] font-bold flex items-center gap-1 transition-all",
-                                        (state.materialViewMode ?? 'MATRIX') === 'MATRIX'
-                                            ? "bg-cyan-600 text-white shadow-xs"
-                                            : "text-slate-400 hover:text-white"
-                                    )}
-                                    title="Switch to 25-Column Google Sheet Matrix View"
-                                >
-                                    <Grid3X3 className="w-2.5 h-2.5" />
-                                    <span>Google Sheet Matrix (25)</span>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => controls.setMaterialViewMode?.('TABLE')}
-                                    className={cn(
-                                        "px-2 py-0.5 rounded text-[9px] font-bold flex items-center gap-1 transition-all",
-                                        state.materialViewMode === 'TABLE'
-                                            ? "bg-cyan-600 text-white shadow-xs"
-                                            : "text-slate-400 hover:text-white"
-                                    )}
-                                    title="Switch to Custom Rows Spreadsheet View"
-                                >
-                                    <Table2 className="w-2.5 h-2.5" />
-                                    <span>Custom Rows Table</span>
-                                </button>
-                            </div>
-                        </div>
-
-                        <div className="flex gap-1 items-center">
-                            <Button 
-                                type="button" 
-                                size="sm" 
-                                variant="secondary" 
-                                onClick={controls.handlePortalImport}
-                                className="h-5 text-[9px] font-bold px-1.5 bg-indigo-600 text-white hover:bg-indigo-500 flex items-center gap-1"
-                            >
-                                <Import className="w-2.5 h-2.5" />
-                                Portal
-                            </Button>
-                            {state.materialViewMode === 'TABLE' && (
-                                <>
-                                    <Button 
-                                        type="button" 
-                                        size="sm" 
-                                        variant="secondary" 
-                                        onClick={controls.addErectedPoleRow}
-                                        className="h-5 text-[9px] font-bold px-1.5 bg-emerald-600 text-white hover:bg-emerald-500"
-                                    >
-                                        + Add Pole
-                                    </Button>
-                                    <Button 
-                                        type="button" 
-                                        size="sm" 
-                                        variant="secondary" 
-                                        onClick={controls.addExtendedRow}
-                                        className="h-5 text-[9px] font-bold px-1.5 bg-blue-600 text-white hover:bg-blue-500"
-                                    >
-                                        + Add Material Row
-                                    </Button>
-                                </>
                             )}
                         </div>
                     </div>
+                </Section>
 
-                    <div className="p-2 space-y-2">
-                        {/* 1. MATRIX VIEW: 25-COLUMN GOOGLE SHEET STANDARD */}
-                        {(state.materialViewMode ?? 'MATRIX') === 'MATRIX' ? (
+                <Section title="Material used" aside={
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        <Segmented label="Material view" value={matrixMode ? 'MATRIX' : 'TABLE'} onChange={(v) => controls.setMaterialViewMode?.(v)}
+                            options={[['MATRIX', 'Standard list'], ['TABLE', 'Custom rows']]} />
+                        <button type="button" onClick={controls.handlePortalImport} title="Fill the quantities from what the SLT portal reported"
+                            className="inline-flex h-7 items-center gap-1 rounded border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                            <Import className="h-3 w-3" />Fill from portal
+                        </button>
+                        {!matrixMode && (
+                            <>
+                                <button type="button" onClick={controls.addErectedPoleRow} className="h-7 rounded border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">+ Pole</button>
+                                <button type="button" onClick={controls.addExtendedRow} className="h-7 rounded border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">+ Material row</button>
+                            </>
+                        )}
+                    </div>
+                }>
+                    <div className="space-y-2">
+                        {matrixMode ? (
                             <SODMaterialMatrixGrid
                                 matrixValues={state.matrixValues ?? {}}
                                 poleNumber={state.matrixPoleNumber ?? ""}
@@ -692,7 +426,7 @@ export function OrderSheetMode({
                                 sltLoaded={materialContextLoaded}
                             />
                         ) : (
-                            /* 2. TABLE VIEW: CUSTOM ROWS SPREADSHEET */
+                            /* Custom rows: any item from the list, with drop wire F1 / G1, wastage and serial */
                             <>
                                 {/* Erected Poles Grid - Inside Material Usage Section */}
                                 {state.erectedPoles && state.erectedPoles.length > 0 && (
@@ -993,36 +727,70 @@ export function OrderSheetMode({
                             </tbody>
                         </table>
                     </div>
-                    </>
-                )}
+                            </>
+                        )}
                     </div>
-                </div>
-
+                </Section>
             </div>
 
-            {/* STICKY FOOTER: NOTES & ALWAYS VISIBLE COMPLETE ACTION BUTTON */}
-            <div className="bg-white dark:bg-slate-900 border-t border-slate-300 dark:border-slate-800 p-2 space-y-2 shadow-lg shrink-0 z-20">
+            {/* Footer: what will be saved, the notes and the Complete button, always in view */}
+            <div className="shrink-0 border-t border-slate-200 bg-white px-4 py-2.5 dark:border-slate-700 dark:bg-slate-950 z-20">
+                <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-800 dark:text-slate-200" aria-live="polite">
+                    <span>{serialCount} serial{serialCount === 1 ? '' : 's'}</span>
+                    <span>{itemCount} material item{itemCount === 1 ? '' : 's'}</span>
+                    <span>Drop wire {dropWire} m</span>
+                    {state.collectedCpes.length > 0 && <span>{state.collectedCpes.length} taken back</span>}
+                    {needsContractor && <span className="font-semibold text-red-700 dark:text-red-400">Choose the contractor who did the work</span>}
+                    {matrixMode && matrix.poleNumberMissing && <span className="font-semibold text-red-700 dark:text-red-400">Enter the pole number</span>}
+                </div>
                 <div className="flex items-center gap-2">
-                    <Textarea 
-                        value={state.comment}
-                        onChange={e => controls.setComment(e.target.value)}
-                        placeholder="Completion Notes / Comments..."
-                        className="h-8 min-h-[32px] text-xs bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 flex-1 py-1"
-                    />
-                    <div className="flex items-center gap-2 shrink-0">
-                        <Button variant="outline" onClick={onClose} className="h-8 px-3 text-xs font-bold">
-                            Cancel
-                        </Button>
-                        <Button 
-                            onClick={controls.confirm}
-                            className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 h-8 text-xs font-black uppercase tracking-wider shadow-sm"
-                        >
-                            <CheckCircle2 className="w-4 h-4 mr-1" />
-                            {orderData?.sltsStatus === 'COMPLETED' ? 'Update' : 'Complete Order'}
-                        </Button>
-                    </div>
+                    <Textarea value={state.comment} onChange={(e) => controls.setComment(e.target.value)} placeholder="Notes (optional)" aria-label="Completion notes"
+                        className="h-9 min-h-[36px] flex-1 py-1.5 text-sm bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700" />
+                    <Button variant="outline" onClick={onClose} className="h-9 px-3 text-sm font-semibold">Cancel</Button>
+                    <Button onClick={controls.confirm} className="h-9 bg-blue-700 px-5 text-sm font-semibold text-white hover:bg-blue-800">
+                        <CheckCircle2 className="mr-1.5 h-4 w-4" />
+                        {orderData?.sltsStatus === 'COMPLETED' ? 'Update order' : 'Complete order'}
+                    </Button>
                 </div>
             </div>
+        </div>
+    );
+}
+
+/** A plain section of the completion form: a heading in sentence case, optional controls on the right. */
+function Section({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
+    return (
+        <section className="border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{title}</h3>
+                {aside}
+            </div>
+            {children}
+        </section>
+    );
+}
+
+/** One device line: the device name, its serial field and the new / existing choice. */
+function DeviceRow({ label, children }: { label: string; children: React.ReactNode }) {
+    return (
+        <div className="grid items-start gap-1.5 sm:grid-cols-[64px_minmax(0,1fr)_auto] sm:gap-3">
+            <span className="pt-1.5 text-sm font-semibold text-slate-800 dark:text-slate-200">{label}</span>
+            {children}
+        </div>
+    );
+}
+
+/** A small two-way switch; the chosen option is dark, the other plain. */
+function Segmented<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange: (v: T) => void; options: ReadonlyArray<readonly [T, string]> }) {
+    return (
+        <div className="inline-flex h-8 shrink-0 rounded border border-slate-300 text-xs dark:border-slate-700" role="group" aria-label={label}>
+            {options.map(([v, text], i) => (
+                <button key={v} type="button" onClick={() => onChange(v)} aria-pressed={value === v}
+                    className={cn("px-2.5 font-semibold", i > 0 && "border-l border-slate-300 dark:border-slate-700", i === 0 && "rounded-l", i === options.length - 1 && "rounded-r",
+                        value === v ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : "bg-white text-slate-800 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-200")}>
+                    {text}
+                </button>
+            ))}
         </div>
     );
 }
