@@ -328,6 +328,16 @@ table td {
   line-height: 1.25 !important;
 }
 
+/* Install Closed sheet (SODSheetTable): narrower cells, and one-line rows in the compact row height */
+table.sod-sheet td {
+  padding-left: 6px !important;
+  padding-right: 6px !important;
+}
+table.sod-sheet-compact td {
+  padding-top: 1px !important;
+  padding-bottom: 1px !important;
+}
+
 /* Shrink generic paragraph, heading, and text elements inside tables */
 table td p,
 table td span:not([class*="badge"]):not([class*="lucide"]):not([class*="lucide-"]),
