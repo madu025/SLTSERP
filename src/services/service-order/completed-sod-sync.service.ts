@@ -99,11 +99,11 @@ export class CompletedSODSyncService {
                     const allSoNums = uniqueResults.map(r => r.SO_NUM);
                     const localSODsBatch = allSoNums.length > 0 ? await prisma.serviceOrder.findMany({
                         where: { soNum: { in: allSoNums } },
-                        select: { id: true, soNum: true, opmcId: true, sltsStatus: true, status: true, completedDate: true, customerName: true, ontSerialNumber: true, receivedDate: true, statusDate: true, orderType: true, package: true, serviceType: true, lea: true, woroTaskName: true, woroSeit: true, ftthInstSeit: true, ftthWifi: true, iptv: true }
+                        select: { id: true, soNum: true, opmcId: true, sltsStatus: true, status: true, completedDate: true, customerName: true, ontSerialNumber: true, receivedDate: true, statusDate: true, orderType: true, package: true, serviceType: true, lea: true, woroTaskName: true, woroSeit: true, ftthInstSeit: true, ftthWifi: true, iptv: true, dropWireDistance: true, revenueAmount: true, contractorAmount: true }
                     }) : [];
 
                     // Group local service orders by soNum in-memory
-                    type LocalSodRow = { id: string, soNum: string | null, opmcId: string, sltsStatus: string, status: string, completedDate: Date | null, customerName: string | null, ontSerialNumber: string | null, receivedDate: Date | null, statusDate: Date | null, orderType: string | null, package: string | null, serviceType: string | null, lea: string | null, woroTaskName: string | null, woroSeit: string | null, ftthInstSeit: string | null, ftthWifi: string | null, iptv: string | null };
+                    type LocalSodRow = { id: string, soNum: string | null, opmcId: string, sltsStatus: string, status: string, completedDate: Date | null, customerName: string | null, ontSerialNumber: string | null, receivedDate: Date | null, statusDate: Date | null, orderType: string | null, package: string | null, serviceType: string | null, lea: string | null, woroTaskName: string | null, woroSeit: string | null, ftthInstSeit: string | null, ftthWifi: string | null, iptv: string | null, dropWireDistance: unknown, revenueAmount: unknown, contractorAmount: unknown };
                     const localSODsMap = new Map<string, LocalSodRow[]>();
                     localSODsBatch.forEach(sod => {
                         const key = sod.soNum;
@@ -305,6 +305,32 @@ export class CompletedSODSyncService {
                                             },
                                             select: { id: true }
                                         });
+                                        enrichedCount++;
+                                    }
+
+                                    // Field backfill for a finished row whose status did not change here. Most orders reach INSTALL_CLOSED first
+                                    // through the RTOM sweep (PROV_CLOSED -> INSTALL_CLOSED), so when this feed sees them the status already
+                                    // matches and the full update above never runs: 3,942 of 6,218 Install Closed orders of Nov 2026 had no ONT
+                                    // serial, drop wire or revenue (owner, 28 Nov 2026). Null-fill only: a stored value or comment is never changed.
+                                    const ranFullUpdate = localSOD.sltsStatus !== effectiveSltsStatus || needsDateHealing;
+                                    const seit = sltData.CON_WORO_SEIT?.trim() || null;
+                                    const missingSerial = !localSOD.ontSerialNumber && !!seit;
+                                    const missingDistance = localSOD.dropWireDistance == null && dropWireDistance != null;
+                                    if (!ranFullUpdate && isTerminalSltsStatus(effectiveSltsStatus) && (missingSerial || missingDistance)) {
+                                        const fill: { ontSerialNumber?: string; dropWireDistance?: number; revenueAmount?: number; contractorAmount?: number } = {};
+                                        if (missingSerial && seit) fill.ontSerialNumber = seit;
+                                        if (missingDistance && dropWireDistance != null) fill.dropWireDistance = dropWireDistance;
+                                        if (localSOD.revenueAmount == null) {
+                                            const { SODInvoicingService } = await import('./sod.invoicing.service');
+                                            const amounts = await safe(SODInvoicingService.calculateAmounts(localSOD.opmcId, dropWireDistance ?? Number(localSOD.dropWireDistance ?? 0)));
+                                            if (amounts[1]?.revenueAmount != null) fill.revenueAmount = amounts[1].revenueAmount;
+                                            if (localSOD.contractorAmount == null && amounts[1]?.contractorAmount != null) fill.contractorAmount = amounts[1].contractorAmount;
+                                        }
+                                        await prisma.serviceOrder.update({ where: { id: localSOD.id }, data: fill, select: { id: true } });
+                                        if (sltData.IPTV && String(sltData.IPTV).trim().length > 5) {
+                                            const hasIptv = await prisma.sODIptvSerial.count({ where: { serviceOrderId: localSOD.id } });
+                                            if (!hasIptv) await prisma.sODIptvSerial.create({ data: { serviceOrderId: localSOD.id, serialNumber: String(sltData.IPTV).trim() } });
+                                        }
                                         enrichedCount++;
                                     }
 
