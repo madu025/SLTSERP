@@ -254,29 +254,10 @@ export class CompletedSODSyncService {
                                         const revenueAmount = amounts[1]?.revenueAmount;
                                         const contractorAmount = amounts[1]?.contractorAmount;
 
-                                        // Auto-resolve teamId and contractorId if unassigned
-                                        let matchedTeamId: string | undefined = undefined;
-                                        let matchedContractorId: string | undefined = undefined;
-                                        let directTeamStr: string | undefined = undefined;
-
-                                        if (sltData.CON_WORO_SEIT && sltData.CON_WORO_SEIT.trim()) {
-                                            const teamStr = sltData.CON_WORO_SEIT.trim();
-                                            directTeamStr = teamStr;
-                                            const teamCode = teamStr.split('-')[0].trim().toUpperCase();
-                                            const foundTeam = await prisma.contractorTeam.findFirst({
-                                                where: {
-                                                    OR: [
-                                                        { sltCode: teamCode },
-                                                        { name: { contains: teamStr, mode: 'insensitive' } }
-                                                    ]
-                                                },
-                                                select: { id: true, contractorId: true }
-                                            });
-                                            if (foundTeam) {
-                                                matchedTeamId = foundTeam.id;
-                                                matchedContractorId = foundTeam.contractorId;
-                                            }
-                                        }
+                                        // CON_WORO_SEIT is the SEIT, the equipment serial (it fills ontSerialNumber below), not the team that did the
+                                        // work. It used to be stored as directTeam and looked up as a team code: 2,233 of 2,291 finished orders of
+                                        // Nov 2026 showed their ONT serial as the "portal team" (owner, 28 Nov 2026). The completed feed carries no
+                                        // team, so it no longer sets team, contractor or directTeam.
 
                                         await prisma.serviceOrder.update({
                                             where: { id: localSOD.id },
@@ -287,9 +268,6 @@ export class CompletedSODSyncService {
                                                 dropWireDistance: dropWireDistance,
                                                 revenueAmount: revenueAmount ?? undefined,
                                                 contractorAmount: contractorAmount ?? undefined,
-                                                ...(matchedTeamId ? { teamId: matchedTeamId } : {}),
-                                                ...(matchedContractorId ? { contractorId: matchedContractorId } : {}),
-                                                ...(directTeamStr ? { directTeam: directTeamStr } : {}),
                                                 ...(isPatPassedStatus ? { opmcPatStatus: 'PAT_PASSED', sltsPatStatus: 'PAT_PASSED', opmcPatDate: completedDate } : {}),
                                                 comments: wasDisappeared ? null : `Auto-updated via Sync (${sltData.CON_STATUS})`,
                                             },

@@ -466,6 +466,8 @@ export function SODSheetTable(props: SODSheetTableProps) {
         const isGenericTaskName = (name?: string | null) => {
             if (!name) return true;
             const u = name.trim().toUpperCase();
+            // Not a team: an equipment serial the completed feed used to store here (digits only), or the portal's empty "-- Select Team --"
+            if (/^\d{6,}$/.test(u) || u.startsWith('--')) return true;
             if (u.includes('/')) return false;
             const genericPatterns = [
                 'CONSTRUCT_OSP', 'RECONSTRUCT_OSP', 'MODIFY-LOCATION', 'MODIFY_LOCATION',
