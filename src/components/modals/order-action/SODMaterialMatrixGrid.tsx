@@ -29,6 +29,8 @@ interface SODMaterialMatrixGridProps {
     sltByCode?: SltByCode;
     sltReceivedAt?: string | null;
     sltLoaded?: boolean;
+    /** the assumed opening balance rule is on: a quantity above the contractor's stock is accepted as material already held */
+    assumedOpening?: boolean;
 }
 
 const num = (v: string | undefined) => parseFloat(v || "0") || 0;
@@ -57,7 +59,8 @@ export function SODMaterialMatrixGrid({
     contractorSelected = false,
     sltByCode,
     sltReceivedAt,
-    sltLoaded = false
+    sltLoaded = false,
+    assumedOpening = false
 }: SODMaterialMatrixGridProps) {
     const [query, setQuery] = useState("");
     const [onlyUsed, setOnlyUsed] = useState(false);
@@ -163,8 +166,11 @@ export function SODMaterialMatrixGrid({
                                                 {(contractorSelected || slt) && (
                                                     <div className="flex flex-wrap gap-x-3 text-xs">
                                                         {contractorSelected && (
-                                                            <span className={over ? "font-semibold text-red-700 dark:text-red-400" : "text-slate-600 dark:text-slate-400"}>
-                                                                {stock ? `In hand ${stock.usable} ${item.unit}` : "Not in contractor stock"}{over && stock ? ": More than the contractor holds" : ""}
+                                                            <span className={over ? (assumedOpening ? "font-semibold text-amber-800 dark:text-amber-300" : "font-semibold text-red-700 dark:text-red-400") : "text-slate-600 dark:text-slate-400"}>
+                                                                {stock ? `In hand ${stock.usable} ${item.unit}` : "Not in contractor stock"}
+                                                                {over && (assumedOpening
+                                                                    ? `: ${Math.round((entered - (stock?.usable ?? 0)) * 10000) / 10000} ${item.unit} will be taken as the contractor's opening balance`
+                                                                    : stock ? ": More than the contractor holds" : "")}
                                                             </span>
                                                         )}
                                                         {slt && <span className="font-semibold text-amber-800 dark:text-amber-300">SLT {slt.quantity}</span>}

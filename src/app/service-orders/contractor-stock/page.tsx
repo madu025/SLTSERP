@@ -18,7 +18,7 @@ interface Registration {
 interface StockResponse {
     areas: Array<{ rtom: string; name: string }>;
     rtom: string;
-    contractors: Array<{ contractorId: string; name: string; rtom: string; registration: Registration; items: Array<{ code: string; name: string; unit: string; type: string; quantity: number }> }>;
+    contractors: Array<{ contractorId: string; name: string; rtom: string; registration: Registration; items: Array<{ code: string; name: string; unit: string; type: string; quantity: number }>; assumedOpening?: Array<{ code: string; name: string; unit: string; quantity: number; soNum: string; on: string }> }>;
 }
 
 const day = (d: string | null) => (d ? new Date(d).toLocaleDateString('en-GB') : '-');
@@ -47,6 +47,10 @@ export default function ContractorStockPage() {
     const exportRows = () => [
         ['Contractor', 'RTOM', 'Status', 'Registration number', 'Contact', 'Item code', 'Item', 'Unit', 'In hand'],
         ...shown.flatMap((c) => (c.items.length ? c.items : [null]).map((i) => [c.name, c.rtom, c.registration.status, c.registration.registrationNumber ?? '', c.registration.contactNumber ?? '', i?.code ?? '', i?.name ?? '(no material in hand)', i?.unit ?? '', i?.quantity ?? ''])),
+        [],
+        ['Assumed opening balances (taken as already held when an order was completed)'],
+        ['Contractor', 'RTOM', 'Item code', 'Item', 'Unit', 'Quantity', 'SO number', 'Date'],
+        ...shown.flatMap((c) => (c.assumedOpening ?? []).map((a) => [c.name, c.rtom, a.code, a.name, a.unit, a.quantity, a.soNum, day(a.on)])),
     ];
 
     return (
@@ -114,6 +118,20 @@ export default function ContractorStockPage() {
                                                 ))}
                                             </tbody>
                                         </table>
+                                    )}
+                                    {(c.assumedOpening ?? []).length > 0 && (
+                                        <>
+                                            <h3 className="text-sm font-black text-slate-900">Assumed opening balances ({c.assumedOpening!.length})</h3>
+                                            <p className="text-sm text-slate-800">Material entered on a completed order that was more than this contractor&apos;s recorded stock. It was taken as material the contractor already held. Check it against a count.</p>
+                                            <table className="w-full text-sm">
+                                                <thead><tr className="border-b border-slate-300 text-left text-slate-900"><th className="py-2 pr-3">Code</th><th className="py-2 pr-3">Item</th><th className="py-2 pr-3">SO number</th><th className="py-2 pr-3">Date</th><th className="py-2 text-right">Quantity</th></tr></thead>
+                                                <tbody>
+                                                    {c.assumedOpening!.map((a, k) => (
+                                                        <tr key={`${a.soNum}-${a.code}-${k}`} className="border-b border-slate-200 text-slate-900"><td className="py-2 pr-3">{a.code}</td><td className="py-2 pr-3 font-medium">{a.name}</td><td className="py-2 pr-3 font-mono">{a.soNum}</td><td className="py-2 pr-3">{day(a.on)}</td><td className="py-2 text-right font-semibold">{a.quantity.toLocaleString()} {a.unit}</td></tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </>
                                     )}
                                 </CardContent></Card>
                             );

@@ -8,8 +8,45 @@ import { MaterialUsageInput } from '@/types/service-order/sod-sync.types';
 import { TransactionClient } from '@/types/inventory/inventory-service.types';
 import { AuditLedgerService } from '@/services/inventory/audit-ledger.service';
 import { recordCpeEvent } from '@/services/inventory/cpe-serial-events';
+import { isValidUuid } from '@/lib/uuid';
+import { ASSUMED_OPENING_CONFIG_KEY, assumedOpeningEnabled, assumedOpeningShortage, assumedOpeningBatchNumber } from '@/lib/contractor-assumed-opening';
 
 export class SODMaterialService {
+    /**
+     * Assumed opening balance: when the contractor's recorded stock of a non-serial item is less than what a person entered on the
+     * completion, add the difference to the contractor as material already held (batch OPEN-AUTO-<SO number>, contractor batch and
+     * summary stock, one audit entry), so the FIFO pick that follows takes it as normal. Runs inside the completion transaction:
+     * a failed completion leaves nothing behind. Returns the quantity added (0 when nothing was assumed).
+     */
+    private static async assumeOpeningIfShort(tx: TransactionClient, a: {
+        serviceOrderId: string; contractorId: string; itemId: string; qty: number; hasSerial: boolean; usageType: string; userId: string; costPrice: number; unitPrice: number;
+    }): Promise<number> {
+        if (a.hasSerial || !isValidUuid(a.userId)) return 0;
+        const cfg = await tx.systemConfig.findUnique({ where: { key: ASSUMED_OPENING_CONFIG_KEY }, select: { value: true } }).catch(() => null);
+        const enabled = assumedOpeningEnabled(cfg?.value ?? null);
+        if (!enabled) return 0;
+        const held = await tx.contractorBatchStock.aggregate({ where: { contractorId: a.contractorId, itemId: a.itemId, quantity: { gt: 0 } }, _sum: { quantity: true } });
+        const available = Number(held._sum.quantity ?? 0);
+        const shortage = assumedOpeningShortage({ required: a.qty, available, hasSerial: a.hasSerial, enabled, byPerson: true });
+        if (shortage <= 0) return 0;
+        const so = await tx.serviceOrder.findUnique({ where: { id: a.serviceOrderId }, select: { soNum: true } });
+        const batchNumber = assumedOpeningBatchNumber(so?.soNum, a.serviceOrderId);
+        const batch = await tx.inventoryBatch.create({ data: { batchNumber, itemId: a.itemId, initialQty: shortage, costPrice: a.costPrice, unitPrice: a.unitPrice }, select: { id: true } });
+        await tx.contractorBatchStock.upsert({
+            where: { contractorId_batchId: { contractorId: a.contractorId, batchId: batch.id } },
+            create: { contractorId: a.contractorId, itemId: a.itemId, batchId: batch.id, quantity: shortage },
+            update: { quantity: { increment: shortage } },
+        });
+        await ContractorRepository.upsertStock(a.contractorId, a.itemId, shortage, tx);
+        await tx.auditLog.create({
+            data: {
+                userId: a.userId, action: 'CONTRACTOR_ASSUMED_OPENING', entity: 'ContractorStock', entityId: `${a.contractorId}:${a.itemId}`,
+                newValue: { contractorId: a.contractorId, itemId: a.itemId, quantity: shortage, required: a.qty, heldBefore: available, usageType: a.usageType, serviceOrderId: a.serviceOrderId, soNum: so?.soNum ?? null, batchId: batch.id, batchNumber },
+            },
+        });
+        return shortage;
+    }
+
     /**
      * Check if a Service Order has manually entered or verified material usages (usageType != 'PORTAL_SYNC')
      */
@@ -100,7 +137,12 @@ export class SODMaterialService {
                 // shortage must fail the transaction so the SOD, stock and GL cannot
                 // move into three different states.
                 const allowShortage = false;
-                const pickedBatches = contractorId 
+                // Assumed opening balance (src/lib/contractor-assumed-opening.ts): material a person enters that is more than the
+                // contractor's recorded stock is taken as material the contractor already held, added before the pick below.
+                const assumedQty = contractorId
+                    ? await this.assumeOpeningIfShort(tx, { serviceOrderId, contractorId, itemId: m.itemId, qty, hasSerial: !!itemMeta.hasSerial, usageType: m.usageType, userId, costPrice: Number(itemMeta.costPrice ?? 0), unitPrice: Number(itemMeta.unitPrice ?? 0) })
+                    : 0;
+                const pickedBatches = contractorId
                     ? await inventoryService.pickContractorBatchesFIFO(tx, contractorId, m.itemId, qty, allowShortage)
                     : await inventoryService.pickStoreBatchesFIFO(tx, storeId!, m.itemId, qty, allowShortage);
 
@@ -129,6 +171,8 @@ export class SODMaterialService {
                     if (isShortage) {
                         record.exceedsLimit = true;
                         record.comment = `[AI_RECON] Material shortage detected: Sync requested ${qty} but stock was unavailable.`;
+                    } else if (assumedQty > 0) {
+                        record.comment = [record.comment, `Assumed opening balance: ${assumedQty} (not in the contractor's recorded stock)`].filter(Boolean).join(' | ').slice(0, 500);
                     }
                     finalUsageRecords.push(record);
                 }

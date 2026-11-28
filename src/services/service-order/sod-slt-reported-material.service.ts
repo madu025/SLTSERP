@@ -1,3 +1,4 @@
+import { ASSUMED_OPENING_CONFIG_KEY, assumedOpeningEnabled } from '@/lib/contractor-assumed-opening';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { AppError } from '@/lib/error';
@@ -138,6 +139,8 @@ export class SODSltReportedMaterialService {
       contractorStock: stock.map((s) => ({ itemId: s.itemId, code: s.item.code, name: s.item.name, unit: s.item.unit, quantity: Number(s.quantity), usableQuantity: Math.min(Number(s.quantity), batchQty.get(s.itemId) ?? 0) })),
       sltReported: order.sltReportedMaterials.map((r) => ({ itemId: r.itemId, code: (r.itemId && codeById.get(r.itemId)) || r.rawCode, label: r.rawName || r.rawCode, quantity: Number(r.quantity), source: r.source, reportedAt: r.reportedAt })),
       sltReceivedAt: latest,
+      // the completion form says "taken as the contractor's opening balance" instead of warning (src/lib/contractor-assumed-opening.ts)
+      assumedOpening: assumedOpeningEnabled((await prisma.systemConfig.findUnique({ where: { key: ASSUMED_OPENING_CONFIG_KEY }, select: { value: true } }).catch(() => null))?.value ?? null),
     };
   }
 

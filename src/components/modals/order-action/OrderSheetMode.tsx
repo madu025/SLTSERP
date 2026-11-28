@@ -25,6 +25,7 @@ interface MaterialContextResponse {
     contractorStock: Array<{ code: string; quantity: number; usableQuantity: number; unit?: string }>;
     sltReported: Array<{ code?: string | null; quantity: number }>;
     sltReceivedAt: string | null;
+    assumedOpening?: boolean;
 }
 
 export interface CollectedCpe {
@@ -424,6 +425,7 @@ export function OrderSheetMode({
                                 sltByCode={sltByCode}
                                 sltReceivedAt={materialContext?.sltReceivedAt ?? null}
                                 sltLoaded={materialContextLoaded}
+                                assumedOpening={materialContext?.assumedOpening ?? false}
                             />
                         ) : (
                             /* Custom rows: any item from the list, with drop wire F1 / G1, wastage and serial */

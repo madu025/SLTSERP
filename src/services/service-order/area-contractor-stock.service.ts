@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma';
 import { resolveOpmcScope } from '@/lib/opmc-scope';
 import { narrowScope } from './area-overview.service';
+import { ASSUMED_OPENING_BATCH_PREFIX } from '@/lib/contractor-assumed-opening';
 
 export interface AreaContractorStock {
     areas: Array<{ rtom: string; name: string }>;
@@ -8,6 +9,8 @@ export interface AreaContractorStock {
     contractors: Array<{
         contractorId: string; name: string; rtom: string;
         items: Array<{ code: string; name: string; unit: string; type: string; quantity: number }>;
+        /** Material taken as already held when an order was completed (assumed opening balance, batch OPEN-AUTO-<SO number>): to reconcile with a count. */
+        assumedOpening: Array<{ code: string; name: string; unit: string; quantity: number; soNum: string; on: Date }>;
         /** How the contractor is registered (no identity numbers, bank or document files: those stay with the registration approvers). */
         registration: {
             status: string; type: string; registrationNumber: string | null; brNumber: string | null; contactNumber: string | null; email: string | null; address: string | null;
@@ -41,11 +44,19 @@ export class AreaContractorStockService {
                 stock: { where: { quantity: { gt: 0 } }, select: { quantity: true, item: { select: { code: true, name: true, unit: true, type: true } } }, orderBy: { item: { name: 'asc' } } },
             },
         });
+        const assumed = contractors.length ? await prisma.contractorBatchStock.findMany({
+            where: { contractorId: { in: contractors.map((c) => c.id) }, batch: { batchNumber: { startsWith: ASSUMED_OPENING_BATCH_PREFIX } } },
+            select: { contractorId: true, batch: { select: { batchNumber: true, initialQty: true, createdAt: true } }, item: { select: { code: true, name: true, unit: true } } },
+            orderBy: { batch: { createdAt: 'desc' } },
+        }) : [];
         return {
             areas: areas.map((a) => ({ rtom: a.rtom, name: a.name })), rtom,
             contractors: contractors.map((c) => ({
                 contractorId: c.id, name: c.name, rtom: c.opmc?.rtom ?? '',
                 items: c.stock.map((r) => ({ code: r.item.code, name: r.item.name, unit: r.item.unit, type: String(r.item.type), quantity: Number(r.quantity) })),
+                assumedOpening: assumed.filter((a) => a.contractorId === c.id).map((a) => ({
+                    code: a.item.code, name: a.item.name, unit: a.item.unit, quantity: Number(a.batch.initialQty), soNum: (a.batch.batchNumber ?? '').slice(ASSUMED_OPENING_BATCH_PREFIX.length), on: a.batch.createdAt,
+                })),
                 registration: {
                     status: String(c.status), type: String(c.type), registrationNumber: c.registrationNumber, brNumber: c.brNumber, contactNumber: c.contactNumber, email: c.email, address: c.address,
                     agreementSigned: c.agreementSigned, agreementDate: c.agreementDate, agreementYears: c.agreementDuration, registrationFeePaid: c.registrationFeePaid,
