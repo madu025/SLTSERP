@@ -164,3 +164,56 @@ test('a collected or handed-over serial never changes a device of another RTOM o
     assert.match(svc, /at\.voiceNumber !== order\.voiceNumber/);
     assert.match(read('src/services/inventory/collected-cpe.service.ts'), /s\.opmcId !== input\.opmcId \|\| !\['RECOVERED', 'FAULTY'\]\.includes\(s\.status\)/);
 });
+
+test('a pasted list: one serial per line, comma, semicolon or tab; the lines never run together', async () => {
+    const { splitSerialList } = await import('../../src/lib/cpe-serial-rules');
+    assert.deepEqual(splitSerialList('ztegc1234567\r\nZTEGC1234568\n\n  zteg c1234569 ,ABCD0001;ABCD0002\tABCD0003'), ['ZTEGC1234567', 'ZTEGC1234568', 'ZTEGC1234569', 'ABCD0001', 'ABCD0002', 'ABCD0003']);
+    assert.deepEqual(splitSerialList(''), []);
+});
+
+test('a serial range counts the end digits up and keeps their width', async () => {
+    const { expandSerialRange } = await import('../../src/lib/cpe-serial-rules');
+    assert.deepEqual(expandSerialRange('zteg0098', 3), { serials: ['ZTEG0098', 'ZTEG0099', 'ZTEG0100'], problem: null });
+    assert.deepEqual(expandSerialRange('3171041001502', 2).serials, ['3171041001502', '3171041001503']);
+    assert.match(expandSerialRange('ZTEG98', 5).problem!, /run past ZTEG99/);
+    assert.match(expandSerialRange('ZTEGABC', 2).problem!, /end in digits/);
+    assert.match(expandSerialRange('ZTEG0001', 0).problem!, /at least 1/);
+    assert.match(expandSerialRange('ZTEG0001', 501).problem!, /At most 500/);
+    assert.match(expandSerialRange('AB1', 2).problem!, /too short/);
+});
+
+test('adding many serials to the list: each once, never past the limit, and the screen is told what was left out', async () => {
+    const { mergeSerialLines } = await import('../../src/lib/cpe-serial-rules');
+    const m = mergeSerialLines([{ serial: 'A0001' }], [{ serial: 'A0001' }, { serial: 'A0002' }, { serial: 'A0002' }, { serial: 'A0003' }, { serial: 'A0004' }], 3);
+    assert.deepEqual(m.list.map((l) => l.serial), ['A0001', 'A0002', 'A0003']);
+    assert.deepEqual({ added: m.added, duplicates: m.duplicates, overLimit: m.overLimit }, { added: 2, duplicates: 2, overLimit: 1 });
+});
+
+test('an uploaded sheet: the Serial column by its header, the type and model columns kept; a sheet without a header starts at row 1', async () => {
+    const { readSerialSheet } = await import('../../src/lib/cpe-serial-rules');
+    assert.deepEqual(readSerialSheet([['Model', 'Serial number', 'CPE type (ONT / STB / PHONE)'], ['TP LINK', 'zteg0001', 'STB'], ['', '', 'ONT'], ['', 'ZTEG0002', '']]), [
+        { serial: 'ZTEG0001', cpeType: 'STB', model: 'TP LINK' }, { serial: 'ZTEG0002', cpeType: undefined, model: undefined },
+    ]);
+    assert.deepEqual(readSerialSheet([['00123456'], ['00123457']]).map((r) => r.serial), ['00123456', '00123457']);
+});
+
+test('wiring: the form adds by paste and range, a pasted list in the scan field is split, the phone scan never loses or invents serials, the old collected CPE route is guarded and scoped', () => {
+    const page = read('src/app/service-orders/cpe-serials/page.tsx');
+    assert.match(page, /splitSerialList\(pasteText\)/);
+    assert.match(page, /expandSerialRange\(rangeFirst/);
+    assert.match(page, /readSerialSheet\(grid\)/);
+    assert.match(page, /cpeType: s\.cpeType \?\? null/);
+    assert.doesNotMatch(page, /merged\.slice\(0, CPE_MAX_LINES\)/);
+    assert.match(read('src/components/cpe/CpeSerialInput.tsx'), /onPaste=\{[\s\S]*splitSerialList\(text\)/);
+    const phone = read('src/services/inventory/cpe-phone-scan.service.ts');
+    assert.match(phone, /static async add[\s\S]*withSession\(token/);
+    assert.match(phone, /serialFormatProblem\(serial\)/);
+    assert.match(phone, /'PX', 3000, 'NX'/);
+    const phonePage = read('src/app/public/cpe-scan/[token]/page.tsx');
+    assert.match(phonePage, /queue\.current\.push\(serial\)/);
+    assert.doesNotMatch(phonePage, /busy\.current\) return/);
+    const legacy = read('src/app/api/service-orders/cpe/route.ts');
+    assert.match(legacy, /permissions: \[RBAC_PERMISSIONS\.INVENTORY_CPE_READ\]/);
+    assert.match(legacy, /permissions: \[RBAC_PERMISSIONS\.INVENTORY_CPE_RECEIVE\]/);
+    assert.match(read('src/services/inventory/cpe.service.ts'), /status: 'PENDING_HANDBACK',\s*\.\.\.rtomScope\(opmcIds\)/);
+});

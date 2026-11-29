@@ -2,18 +2,21 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Camera, X, Loader2, Smartphone } from "lucide-react";
-import { normalizeSerial } from "@/lib/cpe-serial-rules";
+import { normalizeSerial, splitSerialList } from "@/lib/cpe-serial-rules";
 import { PhoneScanDialog } from "./PhoneScanDialog";
 
 /**
  * One way to enter a CPE serial everywhere (docs/plans/cpe-serial-locator.md, section 6):
  *  - typing: normalised when the field is left or Enter is pressed;
  *  - USB / Bluetooth barcode scanner: these type the code fast and end with Enter, which commits the serial at once (the Enter never submits the form);
+ *  - a pasted list (several lines or commas): passed to onPasteList when given, so the lines never run together into one serial;
  *  - camera: the camera button reads a QR code or a barcode (open-source @zxing/browser, loaded only when the camera is opened).
  */
 export function CpeSerialInput({
-    value, onChange, onCommit, placeholder = "Scan or type the serial", disabled, autoFocus, ariaLabel, className, testId, phone,
+    value, onChange, onCommit, onPasteList, placeholder = "Scan or type the serial", disabled, autoFocus, ariaLabel, className, testId, phone,
 }: {
+    /** a paste of several serials (lines, commas, tabs); without it only the first serial of such a paste is taken */
+    onPasteList?: (serials: string[]) => void;
     /** adds a "Scan with phone" button (QR code): one serial, or a batch passed to onCommit one by one */
     phone?: { mode: "single" | "batch"; label: string };
     value: string;
@@ -46,6 +49,14 @@ export function CpeSerialInput({
                 spellCheck={false}
                 placeholder={placeholder}
                 onChange={(e) => onChange(e.target.value)}
+                onPaste={(e) => {
+                    const text = e.clipboardData.getData("text");
+                    if (!/[\r\n,;\t]/.test(text.trim())) return;
+                    const list = splitSerialList(text);
+                    e.preventDefault();
+                    if (onPasteList && list.length > 1) { onChange(""); onPasteList(list); return; }
+                    if (list[0]) { onChange(list[0]); onCommit?.(list[0]); }
+                }}
                 onKeyDown={(e) => {
                     if (e.key === "Enter") {
                         e.preventDefault();

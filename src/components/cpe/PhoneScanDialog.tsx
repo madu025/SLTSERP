@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Smartphone, X } from "lucide-react";
+import { Copy, Loader2, Smartphone, X } from "lucide-react";
 
 /**
  * "Scan with phone": shows a QR code; the phone opens it, scans with its camera and the serials arrive here. A single scan (an order
@@ -36,7 +36,11 @@ export function PhoneScanDialog({ mode, label, onSerial, onClose }: {
     const [token, setToken] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [count, setCount] = useState(0);
-    const [lastSerial, setLastSerial] = useState<string | null>(null);
+    const [recentSerials, setRecentSerials] = useState<string[]>([]);
+    const [phoneConnected, setPhoneConnected] = useState(false);
+    const [expiresAt, setExpiresAt] = useState<string | null>(null);
+    const [now, setNow] = useState(() => Date.now());
+    const [copied, setCopied] = useState(false);
     const after = useRef(0);
     const serialRef = useRef(onSerial);
     useEffect(() => { serialRef.current = onSerial; }, [onSerial]);
@@ -49,7 +53,7 @@ export function PhoneScanDialog({ mode, label, onSerial, onClose }: {
             .then(async (r) => {
                 const b = await r.json().catch(() => ({}));
                 if (!r.ok) throw new Error(b.error || b.message || "Could not start the phone scan");
-                if (!cancelled) setToken((b.data ?? b).token);
+                if (!cancelled) { const d = b.data ?? b; setToken(d.token); setExpiresAt(d.expiresAt ?? null); }
             })
             .catch((e) => { if (!cancelled) setError(e instanceof Error ? e.message : "Could not start the phone scan"); });
         return () => { cancelled = true; };
@@ -65,11 +69,14 @@ export function PhoneScanDialog({ mode, label, onSerial, onClose }: {
                 const b = await r.json().catch(() => ({}));
                 if (!r.ok) { if (r.status === 404) setError("The phone scan has ended (30 minutes). Close and open it again."); return; }
                 const d = b.data ?? b;
+                setNow(Date.now());
+                if (d.phoneConnected) setPhoneConnected(true);
+                if (d.expiresAt) setExpiresAt(d.expiresAt);
                 const items: string[] = d.items ?? [];
                 if (items.length && !stop) {
                     after.current += items.length;
                     setCount(after.current);
-                    setLastSerial(items[items.length - 1]);
+                    setRecentSerials((r) => [...items.slice().reverse(), ...r].slice(0, 5));
                     for (const s of items) serialRef.current(s);
                     if (mode === "single") { stop = true; closeRef.current(); return; }
                 }
@@ -84,6 +91,11 @@ export function PhoneScanDialog({ mode, label, onSerial, onClose }: {
     }, [token, mode]);
 
     const url = token && typeof window !== "undefined" ? `${window.location.origin}/public/cpe-scan/${token}` : null;
+    const minutesLeft = expiresAt ? Math.max(0, Math.ceil((new Date(expiresAt).getTime() - now) / 60_000)) : null;
+    const copy = async () => {
+        if (!url) return;
+        try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* the link stays visible to copy by hand */ }
+    };
     return (
         <div role="dialog" aria-modal="true" aria-label="Scan with phone" className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/80 p-4">
             <div className="w-full max-w-sm rounded-lg bg-white p-4 text-slate-900 shadow-xl">
@@ -102,11 +114,24 @@ export function PhoneScanDialog({ mode, label, onSerial, onClose }: {
                             <li>Open the phone camera and scan this QR code.</li>
                             <li>On the page that opens, allow the camera and scan the {mode === "batch" ? "serials one after another" : "serial"}.</li>
                         </ol>
-                        <p data-testid="phone-scan-status" className={`mt-2 rounded border p-2 text-sm font-semibold ${count ? "border-emerald-700 bg-emerald-50 text-emerald-900" : "border-slate-300 bg-slate-50 text-slate-800"}`}>
-                            {count ? <>Received {count} from the phone{lastSerial ? <>; last <span className="font-mono">{lastSerial}</span></> : null}</> : <><Loader2 className="mr-1 inline h-3.5 w-3.5 animate-spin" />Waiting for the phone...</>}
+                        <p data-testid="phone-scan-status" role="status" aria-live="polite" className={`mt-2 rounded border p-2 text-sm font-semibold ${count ? "border-emerald-700 bg-emerald-50 text-emerald-900" : phoneConnected ? "border-sky-700 bg-sky-50 text-sky-950" : "border-slate-300 bg-slate-50 text-slate-800"}`}>
+                            {count
+                                ? <>Received {count} from the phone</>
+                                : phoneConnected
+                                    ? <><Smartphone className="mr-1 inline h-3.5 w-3.5" />Phone connected: scan now</>
+                                    : <><Loader2 className="mr-1 inline h-3.5 w-3.5 animate-spin" />Waiting for the phone...</>}
                         </p>
-                        {mode === "batch" && <button type="button" onClick={onClose} className="mt-3 w-full rounded-md bg-slate-900 py-2 text-sm font-bold text-white hover:bg-slate-800">Finish phone scan</button>}
-                        <p className="mt-2 text-xs text-slate-700">The link works for 30 minutes and only sends serials to this window.</p>
+                        {recentSerials.length > 0 && (
+                            <ul aria-label="Latest serials from the phone" className="mt-1 space-y-0.5 text-sm">
+                                {recentSerials.map((s, i) => <li key={`${s}-${i}`} className={`font-mono ${i === 0 ? "font-bold text-slate-900" : "text-slate-700"}`}>{s}</li>)}
+                            </ul>
+                        )}
+                        {mode === "batch" && <button type="button" data-testid="phone-scan-finish" onClick={onClose} className="mt-3 w-full rounded-md bg-slate-900 py-2 text-sm font-bold text-white hover:bg-slate-800">Finish phone scan{count ? ` (${count})` : ""}</button>}
+                        <div className="mt-2 flex items-center justify-between gap-2">
+                            <button type="button" onClick={copy} className="inline-flex items-center gap-1 rounded-md border border-slate-400 bg-white px-2 py-1 text-xs font-bold text-slate-900 hover:bg-slate-100"><Copy className="h-3.5 w-3.5" />{copied ? "Link copied" : "Copy link"}</button>
+                            {minutesLeft !== null && <span className="text-xs font-semibold text-slate-700">{minutesLeft} min left</span>}
+                        </div>
+                        <p className="mt-2 text-xs text-slate-700">No QR reader? Copy the link and open it on the phone. It works for 30 minutes and only sends serials to this window.</p>
                     </>
                 )}
             </div>

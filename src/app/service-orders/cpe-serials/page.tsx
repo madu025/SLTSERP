@@ -4,17 +4,18 @@ import { useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Loader2, ScanBarcode, Upload, Download, Trash2, X } from "lucide-react";
+import { Loader2, ScanBarcode, Upload, Download, Trash2, X, ClipboardPaste, ListOrdered } from "lucide-react";
 import Sidebar from "@/components/Sidebar";
 import Header from "@/components/Header";
 import RoleGuard from "@/components/RoleGuard";
 import { RBAC_PERMISSIONS } from "@/config/rbac-permissions";
 import { CpeSerialInput } from "@/components/cpe/CpeSerialInput";
-import { CPE_TYPES, CPE_TYPE_LABEL, CPE_STATUS_LABEL, CPE_MAX_LINES, normalizeSerial, type CpeType } from "@/lib/cpe-serial-rules";
+import { CPE_TYPES, CPE_TYPE_LABEL, CPE_STATUS_LABEL, CPE_MAX_LINES, normalizeSerial, splitSerialList, expandSerialRange, mergeSerialLines, readSerialSheet, type CpeType } from "@/lib/cpe-serial-rules";
 
 interface Options { rtoms: Array<{ id: string; rtom: string; name: string; storeId: string | null; storeName: string | null }>; contractors: Array<{ id: string; name: string; opmcId: string | null; registrationNumber: string | null }> }
 interface RegisterRow { id: string; serialNumber: string; cpeType: string; model: string | null; status: string; rtom: string | null; issueCycle: number; holder: string | null; soNum: string | null; receiptNumber: string | null; sltReference: string | null; receivedAt: string | null }
 interface Register { total: number; page: number; pageSize: number; counts: Record<string, number>; rows: RegisterRow[] }
+interface SerialLine { serial: string; cpeType?: string; model?: string }
 interface PreviewLine { row: number; serial: string; decision: "NEW" | "REISSUE" | "ERROR"; message: string }
 interface Receipt { id: string; receiptNumber: string; mode: string; rtom: string; store: string; contractor: string | null; cpeType: string; model: string | null; sltReference: string | null; receivedDate: string; quantity: number; issueNumber: string | null; createdBy: string | null; createdAt: string }
 interface History { serial: { serialNumber: string; status: string; rtom: string | null; cpeType: string | null; model: string | null; issueCycle: number; holder: string | null; soNum: string | null; sltReference: string | null }; events: Array<{ at: string; eventType: string; fromStatus: string | null; toStatus: string; issueCycle: number; documentType: string | null; documentNumber: string | null; contractor: string | null; soNum: string | null; sltReference: string | null; reason: string | null; by: string | null }> }
@@ -209,7 +210,11 @@ function ReceiptForm({ options, onClose, onSaved }: { options: Options; onClose:
     const [receivedDate, setReceivedDate] = useState(today());
     const [remarks, setRemarks] = useState("");
     const [scan, setScan] = useState("");
-    const [serials, setSerials] = useState<Array<{ serial: string; model?: string }>>([]);
+    const [serials, setSerials] = useState<SerialLine[]>([]);
+    const [more, setMore] = useState<"" | "paste" | "range">("");
+    const [pasteText, setPasteText] = useState("");
+    const [rangeFirst, setRangeFirst] = useState("");
+    const [rangeCount, setRangeCount] = useState("");
     const [preview, setPreview] = useState<PreviewLine[] | null>(null);
     const [busy, setBusy] = useState<"" | "check" | "save">("");
     const [done, setDone] = useState<{ receiptNumber: string; issueNumber: string | null; quantity: number } | null>(null);
@@ -218,7 +223,7 @@ function ReceiptForm({ options, onClose, onSaved }: { options: Options; onClose:
     const rtom = options.rtoms.find((r) => r.id === opmcId);
     const contractors = useMemo(() => options.contractors.filter((c) => c.opmcId === opmcId), [options.contractors, opmcId]);
     const errors = preview?.filter((p) => p.decision === "ERROR") ?? [];
-    const rows = () => serials.map((s, i) => ({ row: i + 1, serial: s.serial, model: s.model ?? null }));
+    const rows = () => serials.map((s, i) => ({ row: i + 1, serial: s.serial, cpeType: s.cpeType ?? null, model: s.model ?? null }));
     const changed = () => { setPreview(null); setDone(null); };
 
     const add = (raw: string) => {
@@ -227,11 +232,30 @@ function ReceiptForm({ options, onClose, onSaved }: { options: Options; onClose:
         if (!s) return;
         // read the latest list (serials from the phone can arrive several at once)
         setSerials((l) => {
-            if (l.some((x) => x.serial === s)) { toast.warning(`${s} is already in the list`); return l; }
-            if (l.length >= CPE_MAX_LINES) { toast.error(`At most ${CPE_MAX_LINES} serials at a time`); return l; }
-            return [...l, { serial: s }];
+            const m = mergeSerialLines(l, [{ serial: s }]);
+            if (m.duplicates) toast.warning(`${s} is already in the list`);
+            if (m.overLimit) toast.error(`At most ${CPE_MAX_LINES} serials at a time`);
+            return m.list;
         });
         changed();
+    };
+    /** many serials at once (paste, range, Excel): one message says what was added, what was already there and what did not fit */
+    const addMany = (items: SerialLine[], from: string): boolean => {
+        if (!items.length) { toast.error(`No serials found in the ${from}`); return false; }
+        const m = mergeSerialLines(serials, items);
+        setSerials(m.list);
+        changed();
+        const notes = [m.duplicates ? `${m.duplicates} already in the list` : "", m.overLimit ? `${m.overLimit} not added: at most ${CPE_MAX_LINES} at a time` : ""].filter(Boolean).join("; ");
+        if (m.overLimit) toast.error(`${m.added} serials added from the ${from}; ${notes}`);
+        else if (notes) toast.warning(`${m.added} serials added from the ${from}; ${notes}`);
+        else toast.success(`${m.added} serials added from the ${from}`);
+        return m.added > 0 || m.duplicates > 0;
+    };
+    const addPasted = () => { if (addMany(splitSerialList(pasteText).map((serial) => ({ serial })), "pasted list")) { setPasteText(""); setMore(""); } };
+    const addRange = () => {
+        const r = expandSerialRange(rangeFirst, Number(rangeCount), CPE_MAX_LINES);
+        if (r.problem) { toast.error(r.problem); return; }
+        if (addMany(r.serials.map((serial) => ({ serial })), "range")) { setRangeFirst(""); setRangeCount(""); setMore(""); }
     };
 
     const template = () => {
@@ -242,17 +266,14 @@ function ReceiptForm({ options, onClose, onSaved }: { options: Options; onClose:
         XLSX.writeFile(wb, `cpe-serials-template-${today()}.xlsx`);
     };
     const upload = async (file: File) => {
-        const wb = XLSX.read(await file.arrayBuffer());
-        const grid = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "" });
-        const head = (grid[0] ?? []).map((h) => String(h).toLowerCase());
-        const col = (re: RegExp, fallback: number) => { const i = head.findIndex((h) => re.test(h)); return i >= 0 ? i : fallback; };
-        const cSerial = col(/serial/, 0), cModel = col(/model/, 2);
-        const found = grid.slice(1).map((r) => ({ serial: normalizeSerial(r[cSerial]), model: String(r[cModel] ?? "").trim() || undefined })).filter((r) => r.serial);
-        const merged = [...serials];
-        for (const f of found) if (!merged.some((m) => m.serial === f.serial)) merged.push(f);
-        setSerials(merged.slice(0, CPE_MAX_LINES));
-        changed();
-        toast.success(`${found.length} serials read from ${file.name}`);
+        try {
+            // a CSV is read as text so serials keep their leading zeros and long digit serials are not rounded
+            const wb = XLSX.read(await file.arrayBuffer(), { raw: /\.csv$/i.test(file.name) });
+            const grid = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "" });
+            addMany(readSerialSheet(grid), file.name);
+        } catch {
+            toast.error(`Could not read ${file.name}. Use the Template (Excel) or a CSV file.`);
+        }
     };
 
     const check = async () => {
@@ -315,13 +336,46 @@ function ReceiptForm({ options, onClose, onSaved }: { options: Options; onClose:
             <div className="mt-4 grid gap-4 lg:grid-cols-2">
                 <div>
                     <span className={label}>Serials ({serials.length})</span>
-                    <CpeSerialInput className="mt-1" value={scan} onChange={setScan} onCommit={add} autoFocus testId="cpe-scan" phone={{ mode: "batch", label: `${cpeType} serials from SLT` }}placeholder="Scan with the barcode scanner, the camera, or type and press Enter" />
+                    <CpeSerialInput className="mt-1" value={scan} onChange={setScan} onCommit={add} autoFocus testId="cpe-scan" phone={{ mode: "batch", label: `${cpeType} serials from SLT` }} onPasteList={(list) => addMany(list.map((serial) => ({ serial })), "pasted list")} placeholder="Scan with the barcode scanner, the camera, or type and press Enter" />
                     <div className="mt-2 flex flex-wrap gap-2">
                         <button type="button" onClick={template} className="inline-flex items-center gap-1 rounded-md border border-slate-400 bg-white px-3 py-1.5 text-xs font-bold text-slate-900 hover:bg-slate-100"><Download className="h-3.5 w-3.5" />Template</button>
                         <button type="button" onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-1 rounded-md border border-slate-400 bg-white px-3 py-1.5 text-xs font-bold text-slate-900 hover:bg-slate-100"><Upload className="h-3.5 w-3.5" />Upload Excel</button>
                         <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ""; }} />
+                        <button type="button" data-testid="cpe-open-paste" aria-expanded={more === "paste"} onClick={() => setMore((m) => (m === "paste" ? "" : "paste"))} className="inline-flex items-center gap-1 rounded-md border border-slate-400 bg-white px-3 py-1.5 text-xs font-bold text-slate-900 hover:bg-slate-100"><ClipboardPaste className="h-3.5 w-3.5" />Paste a list</button>
+                        <button type="button" data-testid="cpe-open-range" aria-expanded={more === "range"} onClick={() => setMore((m) => (m === "range" ? "" : "range"))} className="inline-flex items-center gap-1 rounded-md border border-slate-400 bg-white px-3 py-1.5 text-xs font-bold text-slate-900 hover:bg-slate-100"><ListOrdered className="h-3.5 w-3.5" />Serial range</button>
                         {serials.length > 0 && <button type="button" onClick={() => { setSerials([]); changed(); }} className="rounded-md border border-slate-400 bg-white px-3 py-1.5 text-xs font-bold text-slate-900 hover:bg-slate-100">Clear list</button>}
                     </div>
+                    {more === "paste" && (
+                        <div className="mt-2 rounded-md border border-slate-300 bg-slate-50 p-2">
+                            <label htmlFor="cpe-paste" className={label}>Paste serials: one per line (or separated by commas)</label>
+                            <textarea id="cpe-paste" data-testid="cpe-paste" rows={6} value={pasteText} onChange={(e) => setPasteText(e.target.value)} spellCheck={false} placeholder={"ZTEGC1234567\nZTEGC1234568\n..."}
+                                className="mt-1 w-full rounded-md border border-slate-400 bg-white px-3 py-2 font-mono text-sm uppercase text-slate-900 placeholder:normal-case placeholder:text-slate-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700" />
+                            <div className="mt-1 flex items-center justify-between gap-2">
+                                <span className="text-xs text-slate-700">{splitSerialList(pasteText).length} serials found</span>
+                                <button type="button" data-testid="cpe-add-paste" disabled={!pasteText.trim()} onClick={addPasted} className="rounded-md bg-blue-800 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-900 disabled:opacity-50">Add to the list</button>
+                            </div>
+                        </div>
+                    )}
+                    {more === "range" && (
+                        <div className="mt-2 rounded-md border border-slate-300 bg-slate-50 p-2">
+                            <p className="text-xs text-slate-700">For boxes whose serials run in sequence. The digits at the end count up. Scan or check a few boxes afterwards to be sure.</p>
+                            <div className="mt-1 grid grid-cols-[1fr_6rem] gap-2">
+                                <label><span className={label}>First serial</span><input data-testid="cpe-range-first" className={`${field} font-mono uppercase`} value={rangeFirst} onChange={(e) => setRangeFirst(e.target.value)} spellCheck={false} autoComplete="off" /></label>
+                                <label><span className={label}>How many</span><input data-testid="cpe-range-count" type="number" min={1} max={CPE_MAX_LINES} className={field} value={rangeCount} onChange={(e) => setRangeCount(e.target.value)} /></label>
+                            </div>
+                            {(() => {
+                                const r = rangeFirst && rangeCount ? expandSerialRange(rangeFirst, Number(rangeCount), CPE_MAX_LINES) : null;
+                                return r && (
+                                    <p className={`mt-1 text-xs font-semibold ${r.problem ? "text-red-800" : "text-slate-800"}`}>
+                                        {r.problem ?? <>From <span className="font-mono">{r.serials[0]}</span> to <span className="font-mono">{r.serials[r.serials.length - 1]}</span> ({r.serials.length})</>}
+                                    </p>
+                                );
+                            })()}
+                            <div className="mt-1 flex justify-end">
+                                <button type="button" data-testid="cpe-add-range" disabled={!rangeFirst.trim() || !rangeCount} onClick={addRange} className="rounded-md bg-blue-800 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-900 disabled:opacity-50">Add the range</button>
+                            </div>
+                        </div>
+                    )}
                 </div>
                 <div className="max-h-72 overflow-y-auto rounded-md border border-slate-300">
                     <table className="min-w-full divide-y divide-slate-200">

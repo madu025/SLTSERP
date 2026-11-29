@@ -72,6 +72,69 @@ export function serialFormatProblem(serial: string): string | null {
     return null;
 }
 
+/**
+ * A pasted list of serials (from Excel, an e-mail or a chat): one per line, or separated by commas, semicolons or tabs. Spaces inside a
+ * piece stay part of that serial (a label may print "ZTEG C123"), so a list must not be separated by spaces alone. Empty pieces are dropped.
+ */
+export function splitSerialList(text: string): string[] {
+    return String(text ?? '').split(/[\r\n,;\t]+/).map((p) => normalizeSerial(p)).filter(Boolean);
+}
+
+/**
+ * Serials printed in sequence: the first serial and how many. The digits at the end count up and keep their width
+ * (ZTEG0098, 3 -> ZTEG0098, ZTEG0099, ZTEG0100). Returns why not when the serial has no digits at the end or the digits run out.
+ */
+export function expandSerialRange(first: string, count: number, max = CPE_MAX_LINES): { serials: string[]; problem: string | null } {
+    const start = normalizeSerial(first);
+    const n = Math.floor(Number(count));
+    const fmt = serialFormatProblem(start);
+    if (fmt) return { serials: [], problem: fmt };
+    if (!Number.isFinite(n) || n < 1) return { serials: [], problem: 'Enter how many serials (at least 1)' };
+    if (n > max) return { serials: [], problem: `At most ${max} serials at a time` };
+    const m = /^(.*?)(\d+)$/.exec(start);
+    if (!m) return { serials: [], problem: 'The first serial must end in digits to count up' };
+    const [, prefix, digits] = m;
+    const from = BigInt(digits);
+    const last = from + BigInt(n - 1);
+    if (last.toString().length > digits.length) return { serials: [], problem: `The serials run past ${prefix}${'9'.repeat(digits.length)}` };
+    const serials = Array.from({ length: n }, (_, i) => `${prefix}${(from + BigInt(i)).toString().padStart(digits.length, '0')}`);
+    const bad = serials.find((s) => serialFormatProblem(s));
+    return bad ? { serials: [], problem: serialFormatProblem(bad) } : { serials, problem: null };
+}
+
+/**
+ * Add serials to a list being built on the screen: each serial once, never more than the limit. Says how many were added, how many were
+ * already in the list and how many did not fit, so the screen can tell the person instead of dropping lines quietly.
+ */
+export function mergeSerialLines<T extends { serial: string }>(list: T[], incoming: T[], max = CPE_MAX_LINES) {
+    const out = [...list];
+    const have = new Set(list.map((l) => l.serial));
+    let added = 0, duplicates = 0, overLimit = 0;
+    for (const item of incoming) {
+        if (!item.serial) continue;
+        if (have.has(item.serial)) { duplicates++; continue; }
+        if (out.length >= max) { overLimit++; continue; }
+        have.add(item.serial);
+        out.push(item);
+        added++;
+    }
+    return { list: out, added, duplicates, overLimit };
+}
+
+/** The serial column of an uploaded sheet: the header row names it ("Serial ..."); a sheet without a header row is serials from row 1. */
+export function readSerialSheet(grid: unknown[][]): { serial: string; cpeType?: string; model?: string }[] {
+    const head = (grid[0] ?? []).map((h) => String(h ?? '').trim().toLowerCase());
+    const hasHeader = head.some((h) => /serial/.test(h));
+    const col = (re: RegExp) => (hasHeader ? head.findIndex((h) => re.test(h)) : -1);
+    const cSerial = hasHeader ? head.findIndex((h) => /serial/.test(h)) : 0;
+    const cType = col(/type/);
+    const cModel = col(/model/);
+    const cell = (r: unknown[], i: number) => (i >= 0 ? String(r[i] ?? '').trim() : '');
+    return (hasHeader ? grid.slice(1) : grid)
+        .map((r) => ({ serial: normalizeSerial(cell(r, cSerial)), cpeType: cell(r, cType) || undefined, model: cell(r, cModel) || undefined }))
+        .filter((r) => r.serial);
+}
+
 export function parseCpeType(raw: unknown): CpeType | null {
     const v = String(raw ?? '').trim().toUpperCase().replace(/[^A-Z]/g, '');
     if (!v) return null;
