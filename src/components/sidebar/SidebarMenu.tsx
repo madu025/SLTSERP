@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ChevronDown } from 'lucide-react';
-import { SIDEBAR_MENU, canAccessMenuItem } from '@/config/sidebar-menu';
+import { SIDEBAR_MENU, canAccessMenuItem, duplicateMenuEntries } from '@/config/sidebar-menu';
 
 interface SidebarMenuProps {
     userRole: string;
@@ -99,6 +99,18 @@ export function SidebarMenu({ user, isCollapsed, mounted, menuCounts }: SidebarM
             </div>
         );
     }
+
+    // a page this person already sees under another group is not listed twice
+    const duplicates = duplicateMenuEntries((it, parent) => canAccessMenuItem({
+        isLoggedIn: !!user,
+        itemTitle: it.title,
+        permissionId: parent ? (it.permissionId || parent.permissionId) : it.permissionId,
+        userPermissions: user?.permissions,
+        designations: user?.designations,
+        module: parent ? (it.module ?? parent.module) : it.module,
+        level: it.level,
+        pathname: it.path,
+    }));
 
     return (
         <div className="px-1.5 space-y-0">
@@ -251,7 +263,7 @@ export function SidebarMenu({ user, isCollapsed, mounted, menuCounts }: SidebarM
                                 className="mt-0 ml-3 pl-2 space-y-0"
                                 style={{ borderLeft: '1px solid rgba(0,114,187,0.15)' }}
                             >
-                                {item.submenu!.filter(sub => canAccessMenuItem({
+                                {item.submenu!.filter(sub => !duplicates.has(sub) && canAccessMenuItem({
                                     isLoggedIn: !!user,
                                     itemTitle: sub.title,
                                     permissionId: sub.permissionId || item.permissionId,

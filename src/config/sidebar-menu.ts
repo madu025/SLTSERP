@@ -1343,3 +1343,24 @@ export const canAccessMenuItem = ({
         : (pathname ? resolvePageCapability(pathname) : undefined) ?? resolveLegacyMenuPermission(permissionId);
     return !!canonicalPermission && !!userPermissions?.includes(canonicalPermission);
 };
+
+/**
+ * One page, one menu entry per person: some pages sit under two groups for two roles (the contractor registration approvals for the
+ * Area Manager under Service Orders and for the OSP Manager under Approvals; the Contractor Scorecard under Contractors and Reports).
+ * A person who can see both would get the same page twice: the later entries are returned here so the menu leaves them out.
+ * `visible(item, parent)` is the screen's own access check (parent is null for a top-level item).
+ */
+export function duplicateMenuEntries(visible: (item: MenuItem, parent: MenuItem | null) => boolean, menu: MenuItem[] = SIDEBAR_MENU): Set<MenuItem> {
+    const seen = new Set<string>();
+    const duplicates = new Set<MenuItem>();
+    for (const item of menu) {
+        if (!visible(item, null)) continue;
+        if (!item.submenu?.length) { seen.add(item.path); continue; }
+        for (const sub of item.submenu) {
+            if (sub.submenu?.length || sub.path === '#' || !visible(sub, item)) continue;
+            if (seen.has(sub.path)) duplicates.add(sub);
+            else seen.add(sub.path);
+        }
+    }
+    return duplicates;
+}

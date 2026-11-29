@@ -55,3 +55,15 @@ test('the cashier and the AR officer do not get the QA/QC and logistics dashboar
         }
     }
 });
+
+test('a page is listed once per person: the later duplicate entries are left out, each role keeps its own entry', async () => {
+    const { SIDEBAR_MENU, duplicateMenuEntries } = await import('../../src/config/sidebar-menu');
+    const titles = (set: Set<{ title: string }>) => [...set].map((i) => i.title).sort();
+    // someone who sees everything gets each page once
+    assert.deepEqual(titles(duplicateMenuEntries(() => true)).filter((t) => ['Contractor Registrations', 'Contractor Scorecard'].includes(t)), ['Contractor Registrations', 'Contractor Scorecard']);
+    const hasPath = (p: string) => SIDEBAR_MENU.some((g) => g.submenu?.some((s) => s.path === p && duplicateMenuEntries(() => true).has(s) === false));
+    assert.ok(hasPath('/contractors/management/approvals') && hasPath('/contractors/scorecard'), 'the first entry of each page stays');
+    // an OSP Manager who cannot see the Service Orders entry keeps Contractor Registrations
+    const ospOnly = duplicateMenuEntries((it, parent) => !(parent?.title === 'Service Orders'));
+    assert.ok(![...ospOnly].some((i) => i.title === 'Contractor Registrations'));
+});

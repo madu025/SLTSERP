@@ -4,7 +4,7 @@ import {  useState, useEffect  } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { X, Menu } from 'lucide-react';
-import { SIDEBAR_MENU, canAccessMenuItem } from '@/config/sidebar-menu';
+import { SIDEBAR_MENU, canAccessMenuItem, duplicateMenuEntries } from '@/config/sidebar-menu';
 import { NexusLogoIcon } from '@/components/ui/NexusLogo';
 
 interface User {
@@ -71,6 +71,17 @@ export default function MobileNav() {
     }, [isOpen]);
 
     const userRole = user?.role || '';
+    // a page this person already sees under another group is not listed twice
+    const duplicates = duplicateMenuEntries((it, parent) => canAccessMenuItem({
+        isLoggedIn: !!user,
+        itemTitle: it.title,
+        permissionId: parent ? (it.permissionId || parent.permissionId) : it.permissionId,
+        userPermissions: user?.permissions,
+        designations: user?.designations,
+        module: parent ? (it.module ?? parent.module) : it.module,
+        level: it.level,
+        pathname: it.path,
+    }));
 
     return (
         <>
@@ -165,7 +176,7 @@ export default function MobileNav() {
 
                                     {isExpanded && (
                                         <div className="pl-4 space-y-1">
-                                            {item.submenu!.filter(sub => canAccessMenuItem({
+                                            {item.submenu!.filter(sub => !duplicates.has(sub) && canAccessMenuItem({
                                                 isLoggedIn: !!user,
                                                 itemTitle: sub.title,
                                                 permissionId: sub.permissionId || item.permissionId,
