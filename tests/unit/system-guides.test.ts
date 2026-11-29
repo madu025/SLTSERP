@@ -14,9 +14,11 @@ for (const guide of GUIDES) {
         assert.deepEqual(guideProblems(guide), [], 'a button, title or rule the guide mentions was renamed or removed: update the guide');
     });
 
-    test(`${guide.id} guide: the code it describes has not changed since it was reviewed`, () => {
+    // A guide whose code changed since its review is reported, not failed: the owner updates guides only on request and a stale guide
+    // must not block the deploy (owner, 29 Nov 2026). `pnpm run check:guides` still lists them; a renamed label above still fails.
+    test(`${guide.id} guide: the code it describes has not changed since it was reviewed (warning only)`, (t) => {
         const f = guideFreshness(guide);
-        assert.equal(f.state, 'fresh', `files the ${guide.id} guide describes changed. Review src/content/guides/${guide.id}.guide.ts against them, update it, then run: pnpm run guides:stamp ${guide.id}`);
+        if (f.state !== 'fresh') t.diagnostic(`WARNING: files the ${guide.id} guide describes changed. When asked, review src/content/guides/${guide.id}.guide.ts, update it, then run: pnpm run guides:stamp ${guide.id}`);
     });
 }
 
