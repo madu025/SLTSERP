@@ -367,9 +367,10 @@ export class CpeSerialService {
      * the completion transaction, so the material line that installs them finds them with the contractor. Returns the MIN numbers.
      */
     static async issueFromRtomStore(tx: TransactionClient, order: { opmcId: string | null }, contractorId: string | null, serials: string[], userId: string) {
-        if (!serials.length) return [] as string[];
+        // fail closed: an order with no RTOM never takes a serial from any store (checkSerialForOrder refuses it too)
+        if (!serials.length || !order.opmcId) return [] as string[];
         const rows = await tx.inventoryItemSerial.findMany({
-            where: { serialNumber: { in: serials }, status: 'IN_STORE', cpeType: { not: null }, opmcId: order.opmcId ?? undefined, storeId: { not: null } },
+            where: { serialNumber: { in: serials }, status: 'IN_STORE', cpeType: { not: null }, opmcId: order.opmcId, storeId: { not: null } },
             select: { serialNumber: true, itemId: true, storeId: true },
         });
         if (!rows.length) return [];
