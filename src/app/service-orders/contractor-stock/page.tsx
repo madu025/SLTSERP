@@ -25,11 +25,11 @@ const qty = (n: number) => n.toLocaleString('en-GB', { maximumFractionDigits: 2 
 /** The registration of a contractor, in the order it happens. Each step is done or still waiting. */
 function steps(r: Registration) {
     return [
-        { key: 'agreement', label: 'Agreement signed', done: r.agreementSigned, note: [day(r.agreementDate), r.agreementYears ? `${r.agreementYears} yr` : null].filter(Boolean).join(', ') || null },
+        { key: 'agreement', label: 'Agreement signed', done: r.agreementSigned, note: r.agreementSigned ? [day(r.agreementDate), r.agreementYears ? `${r.agreementYears} yr` : null].filter(Boolean).join(', ') || null : null },
         { key: 'fee', label: 'Registration fee paid', done: r.registrationFeePaid, note: null },
         { key: 'arm', label: 'Area Manager approved', done: !!r.armApprovedAt, note: day(r.armApprovedAt) },
         { key: 'osp', label: 'OSP Manager approved', done: !!r.ospApprovedAt, note: day(r.ospApprovedAt) },
-        { key: 'docs', label: 'Documents approved', done: r.documentStatus === 'APPROVED', note: r.documentStatus === 'APPROVED' ? null : r.documentStatus.replace(/_/g, ' ').toLowerCase() },
+        { key: 'docs', label: 'Documents approved', done: r.documentStatus === 'APPROVED', note: r.documentStatus === 'REJECTED' ? 'rejected' : null },
     ];
 }
 const readyCount = (r: Registration) => steps(r).filter((s) => s.done).length;
@@ -45,14 +45,14 @@ const VIEWS: { id: View; label: string }[] = [
     { id: 'all', label: 'All' }, { id: 'ready', label: 'Fully registered' }, { id: 'not-ready', label: 'Registration not complete' }, { id: 'assumed', label: 'Opening balance to check' },
 ];
 
-/** Five joined segments, one per registration step, in order. Teal = done, amber hatch = waiting. */
+/** Five joined segments, one per registration step, in order. Teal = done, grey = waiting (quiet: most contractors are still waiting). */
 function ReadinessStrip({ r, size = 'sm' }: { r: Registration; size?: 'sm' | 'lg' }) {
     const s = steps(r);
     const h = size === 'lg' ? 'h-2.5' : 'h-1.5';
     return (
         <div className="flex gap-0.5" role="img" aria-label={`Registration ${readyCount(r)} of 5 steps done: ${s.filter((x) => !x.done).map((x) => x.label).join(', ') || 'nothing waiting'}${s.some((x) => !x.done) ? ' waiting' : ''}`}>
             {s.map((x, i) => (
-                <span key={x.key} className={`${h} flex-1 ${i === 0 ? 'rounded-l-full' : ''} ${i === s.length - 1 ? 'rounded-r-full' : ''} ${x.done ? 'bg-teal-700' : 'bg-amber-200 [background-image:repeating-linear-gradient(135deg,transparent_0_3px,rgba(180,83,9,.45)_3px_5px)]'}`} />
+                <span key={x.key} className={`${h} flex-1 ${i === 0 ? 'rounded-l-full' : ''} ${i === s.length - 1 ? 'rounded-r-full' : ''} ${x.done ? 'bg-teal-700' : 'bg-slate-300'}`} />
             ))}
         </div>
     );
@@ -170,7 +170,7 @@ export default function ContractorStockPage() {
                             {current && (
                                 <div className="grid items-start gap-4 lg:grid-cols-[minmax(17rem,22rem)_1fr]">
                                     {/* the roster: one line per contractor, its registration strip and what it holds */}
-                                    <nav aria-label="Contractors" className="overflow-hidden rounded-lg border border-slate-300 bg-white lg:sticky lg:top-0 lg:max-h-[calc(100vh-12rem)] lg:overflow-y-auto">
+                                    <nav aria-label="Contractors" className="max-h-[45vh] overflow-y-auto rounded-lg border border-slate-300 bg-white lg:sticky lg:top-0 lg:max-h-[calc(100vh-12rem)]">
                                         <ul className="divide-y divide-slate-200">
                                             {shown.map((c) => {
                                                 const on = c.contractorId === current.contractorId;
@@ -235,8 +235,8 @@ function ContractorDetail({ c, itemFilter, setItemFilter, sectionRef }: { c: Con
                     <ol className="mt-2 grid gap-x-3 gap-y-1.5 sm:grid-cols-5">
                         {s.map((x) => (
                             <li key={x.key} className="text-xs">
-                                <span className={`flex items-center gap-1 font-semibold ${x.done ? 'text-teal-900' : 'text-amber-950'}`}>
-                                    {x.done ? <Check className="h-3.5 w-3.5 shrink-0" aria-hidden /> : <span className="h-2 w-2 shrink-0 rounded-full border-2 border-amber-700" aria-hidden />}
+                                <span className={`flex items-center gap-1 font-semibold ${x.done ? 'text-teal-900' : 'text-slate-800'}`}>
+                                    {x.done ? <Check className="h-3.5 w-3.5 shrink-0" aria-hidden /> : <span className="h-2 w-2 shrink-0 rounded-full border-2 border-slate-500" aria-hidden />}
                                     {x.label}
                                 </span>
                                 <span className="block pl-[1.125rem] text-slate-700">{x.done ? x.note ?? 'Done' : x.note ? `Waiting (${x.note})` : 'Waiting'}</span>
