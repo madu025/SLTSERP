@@ -247,6 +247,9 @@ export class ServiceOrderService {
                 // the form may send back the CPE lines of an earlier save: they are rebuilt from the serials, never doubled
                 data.materialUsage = [...data.materialUsage!.filter((m) => !cpe.cpeItemIds.includes(m.itemId)), ...cpe.installLines];
                 cpeReuse = cpe.reuse;
+                // serials still in the RTOM's store go to the order's contractor first (MIN), so the install line finds them with the contractor
+                const fromStore = cpe.plan.install.map((p) => p.serial).filter((s) => cpe.installLines.some((l) => l.serialNumber === s));
+                await CpeSerialService.issueFromRtomStore(tx, { opmcId: oldOrder.opmcId }, cpeContractor, fromStore, userId);
             }
 
             if (hasMaterialUpdate && !isTransitioningToReturn) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -79,7 +79,7 @@ export default function CpeSerialsPage() {
                                 <p className="mt-1 max-w-3xl text-sm text-slate-700">Serials of the CPE devices (ONT, STB, phone) that SLT issues through the CPE Locator, for your RTOMs. Every serial belongs to one RTOM. Scan with a barcode scanner or the camera, or type.</p>
                             </div>
                             {canReceive && (
-                                <button type="button" data-testid="cpe-open-direct" onClick={() => setFormOpen(true)} className="rounded-md bg-blue-800 px-3 py-2 text-sm font-bold text-white hover:bg-blue-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">Record SLT issue to contractor</button>
+                                <button type="button" data-testid="cpe-open-direct" onClick={() => setFormOpen(true)} className="rounded-md bg-blue-800 px-3 py-2 text-sm font-bold text-white hover:bg-blue-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">Record CPE serials from SLT</button>
                             )}
                         </div>
 
@@ -172,20 +172,19 @@ export default function CpeSerialsPage() {
                             <div className="overflow-x-auto">
                                 <table className="min-w-full divide-y divide-slate-200">
                                     <thead className="bg-slate-100"><tr>
-                                        <th className={th}>Receipt</th><th className={th}>RTOM</th><th className={th}>Contractor</th><th className={th}>Type</th><th className={th}>Qty</th><th className={th}>SLT reference</th><th className={th}>Received</th><th className={th}>MIN</th><th className={th}>By</th>
+                                        <th className={th}>Receipt</th><th className={th}>RTOM</th><th className={th}>Store</th><th className={th}>Type</th><th className={th}>Qty</th><th className={th}>SLT reference</th><th className={th}>Received</th><th className={th}>By</th>
                                     </tr></thead>
                                     <tbody className="divide-y divide-slate-200">
-                                        {(receipts.data ?? []).length === 0 && <tr><td colSpan={9} className={`${td} text-center text-slate-700`}>{receipts.isLoading ? "Loading..." : "No receipts yet."}</td></tr>}
+                                        {(receipts.data ?? []).length === 0 && <tr><td colSpan={8} className={`${td} text-center text-slate-700`}>{receipts.isLoading ? "Loading..." : "No receipts yet."}</td></tr>}
                                         {(receipts.data ?? []).map((r) => (
                                             <tr key={r.id}>
                                                 <td className={`${td} font-mono text-xs font-bold`}>{r.receiptNumber}</td>
                                                 <td className={td}>{r.rtom}</td>
-                                                <td className={td}>{r.contractor ?? r.store}</td>
+                                                <td className={td}>{r.store}</td>
                                                 <td className={td}>{CPE_TYPE_LABEL[r.cpeType as CpeType] ?? r.cpeType}{r.model ? ` (${r.model})` : ""}</td>
                                                 <td className={td}>{r.quantity}</td>
                                                 <td className={td}>{r.sltReference ?? "-"}</td>
                                                 <td className={td}>{day(r.receivedDate)}</td>
-                                                <td className={`${td} font-mono text-xs`}>{r.issueNumber ?? "-"}</td>
                                                 <td className={td}>{r.createdBy ?? "-"}</td>
                                             </tr>
                                         ))}
@@ -203,7 +202,6 @@ export default function CpeSerialsPage() {
 
 function ReceiptForm({ options, onClose, onSaved }: { options: Options; onClose: () => void; onSaved: () => void }) {
     const [opmcId, setOpmcId] = useState(options.rtoms.length === 1 ? options.rtoms[0].id : "");
-    const [contractorId, setContractorId] = useState("");
     const [cpeType, setCpeType] = useState<CpeType>("ONT");
     const [model, setModel] = useState("");
     const [sltReference, setSltReference] = useState("");
@@ -221,7 +219,6 @@ function ReceiptForm({ options, onClose, onSaved }: { options: Options; onClose:
     const fileRef = useRef<HTMLInputElement>(null);
 
     const rtom = options.rtoms.find((r) => r.id === opmcId);
-    const contractors = useMemo(() => options.contractors.filter((c) => c.opmcId === opmcId), [options.contractors, opmcId]);
     const errors = preview?.filter((p) => p.decision === "ERROR") ?? [];
     const rows = () => serials.map((s, i) => ({ row: i + 1, serial: s.serial, cpeType: s.cpeType ?? null, model: s.model ?? null }));
     const changed = () => { setPreview(null); setDone(null); };
@@ -289,11 +286,11 @@ function ReceiptForm({ options, onClose, onSaved }: { options: Options; onClose:
         try {
             const res = await fetch("/api/cpe-serials/receipts", {
                 method: "POST", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ mode: "DIRECT_TO_CONTRACTOR", opmcId, contractorId: contractorId || null, cpeType, model: model || null, sltReference: sltReference || null, receivedDate, remarks: remarks || null, rows: rows() }),
+                body: JSON.stringify({ mode: "TO_RTOM_STORE", opmcId, cpeType, model: model || null, sltReference: sltReference || null, receivedDate, remarks: remarks || null, rows: rows() }),
             });
             const r = await unwrap<{ receiptNumber: string; issueNumber: string | null; quantity: number }>(res);
             setDone(r); setSerials([]); setPreview(null); onSaved();
-            toast.success(`${r.receiptNumber} saved${r.issueNumber ? `, issued on ${r.issueNumber}` : ""}`);
+            toast.success(`${r.receiptNumber} saved to the ${rtom?.storeName ?? "RTOM"} store`);
         } catch (e) { toast.error((e as Error).message); } finally { setBusy(""); }
     };
 
@@ -301,22 +298,16 @@ function ReceiptForm({ options, onClose, onSaved }: { options: Options; onClose:
         <section data-testid="cpe-receipt-form" className="rounded-lg border-2 border-blue-800 bg-white p-4">
             <div className="mb-3 flex items-start justify-between gap-3">
                 <div>
-                    <h2 className="text-base font-extrabold text-slate-900">Record SLT issue to a contractor</h2>
-                    <p className="text-sm text-slate-700">Scan the CPE serials SLT gave the contractor. They are recorded for the contractor of this RTOM with a receipt (CPR) and an issue note (MIN) in one step.</p>
+                    <h2 className="text-base font-extrabold text-slate-900">Record CPE serials from SLT</h2>
+                    <p className="text-sm text-slate-700">Scan the CPE serials SLT gave for this RTOM, whoever brought them (an Area Coordinator or a contractor). They go into the RTOM's store with a receipt (CPR). A serial goes to a contractor only when it is installed on a service order of that contractor.</p>
                 </div>
                 <button type="button" onClick={onClose} aria-label="Close the form" className="rounded p-1 text-slate-800 hover:bg-slate-100"><X className="h-5 w-5" /></button>
             </div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <label><span className={label}>RTOM</span>
-                    <select data-testid="cpe-rtom" className={field} value={opmcId} onChange={(e) => { setOpmcId(e.target.value); setContractorId(""); changed(); }}>
+                    <select data-testid="cpe-rtom" className={field} value={opmcId} onChange={(e) => { setOpmcId(e.target.value); changed(); }}>
                         <option value="">Choose...</option>
                         {options.rtoms.map((r) => <option key={r.id} value={r.id}>{r.rtom}{r.name ? ` - ${r.name}` : ""}</option>)}
-                    </select>
-                </label>
-                <label><span className={label}>Contractor</span>
-                    <select data-testid="cpe-contractor" className={field} value={contractorId} disabled={!opmcId} onChange={(e) => { setContractorId(e.target.value); changed(); }}>
-                        <option value="">{opmcId ? (contractors.length ? "Choose..." : "No active contractor in this RTOM") : "Choose the RTOM first"}</option>
-                        {contractors.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                     </select>
                 </label>
                 <label><span className={label}>CPE type</span>
@@ -401,10 +392,10 @@ function ReceiptForm({ options, onClose, onSaved }: { options: Options; onClose:
 
             <div className="mt-4 flex flex-wrap items-center gap-2">
                 <button type="button" data-testid="cpe-check-list" disabled={!serials.length || !opmcId || !!busy} onClick={check} className="inline-flex items-center gap-1 rounded-md border border-blue-800 bg-white px-4 py-2 text-sm font-bold text-blue-900 hover:bg-blue-50 disabled:opacity-50">{busy === "check" && <Loader2 className="h-4 w-4 animate-spin" />}Check the list</button>
-                <button type="button" data-testid="cpe-save" disabled={!preview || errors.length > 0 || !!busy || !contractorId || !rtom?.storeId} onClick={save} className="inline-flex items-center gap-1 rounded-md bg-blue-800 px-4 py-2 text-sm font-bold text-white hover:bg-blue-900 disabled:opacity-50">{busy === "save" && <Loader2 className="h-4 w-4 animate-spin" />}Save {serials.length || ""} serial{serials.length === 1 ? "" : "s"}</button>
+                <button type="button" data-testid="cpe-save" disabled={!preview || errors.length > 0 || !!busy || !rtom?.storeId} onClick={save} className="inline-flex items-center gap-1 rounded-md bg-blue-800 px-4 py-2 text-sm font-bold text-white hover:bg-blue-900 disabled:opacity-50">{busy === "save" && <Loader2 className="h-4 w-4 animate-spin" />}Save {serials.length || ""} serial{serials.length === 1 ? "" : "s"}</button>
                 {preview && errors.length > 0 && <span className="text-sm font-semibold text-red-800">{errors.length} line{errors.length === 1 ? "" : "s"} to fix or remove before saving</span>}
                 {preview && errors.length === 0 && <span className="text-sm font-semibold text-emerald-800">All {preview.length} serials are fine</span>}
-                {done && <span data-testid="cpe-done" className="rounded border border-emerald-700 bg-emerald-50 px-2 py-1 text-sm font-bold text-emerald-900">Saved: {done.receiptNumber}{done.issueNumber ? ` and issue note ${done.issueNumber}` : ""} ({done.quantity})</span>}
+                {done && <span data-testid="cpe-done" className="rounded border border-emerald-700 bg-emerald-50 px-2 py-1 text-sm font-bold text-emerald-900">Saved: {done.receiptNumber} ({done.quantity}) in the {rtom?.storeName ?? "RTOM"} store</span>}
             </div>
         </section>
     );

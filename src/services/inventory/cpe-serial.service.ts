@@ -19,7 +19,6 @@ export interface CpeReceiptInput {
     userId: string;
     mode: CpeReceiptMode;
     opmcId: string;
-    contractorId?: string | null;
     cpeType: CpeType;
     model?: string | null;
     sltReference?: string | null;
@@ -127,19 +126,18 @@ export class CpeSerialService {
 
     /**
      * Record the serials SLT gave a contractor (Area Coordinator or QC Officer; a service order job, not the stores' - owner, 28 Nov 2026).
-     * In one transaction: a receipt (CPR) into the RTOM's store and a MIN to the contractor, so stock, ledger and serial history all agree.
+     * In one transaction: a receipt (CPR) into the RTOM's store, so stock, ledger and serial history all agree. No contractor: SLT's CPE belongs
+     * to the RTOM, whoever carried it; the contractor is the one assigned on the service order (owner, 29 Nov 2026).
      */
     static async receive(input: CpeReceiptInput) {
         const scope = await this.scope(input.userId);
         const opmc = input.opmcId ? await prisma.oPMC.findUnique({ where: { id: input.opmcId }, select: { id: true, rtom: true, storeId: true } }) : null;
-        const contractor = input.contractorId ? await prisma.contractor.findUnique({ where: { id: input.contractorId }, select: { id: true, opmcId: true, status: true, name: true } }) : null;
         const lines = readCpeLines(input.rows, input.cpeType);
         const states = await this.findStates(lines.map((l) => l.serial).filter(Boolean));
         const decisions = new Map(lines.filter((l) => !l.problem).map((l) => [l.serial, registerDecision(states.get(l.serial) ?? null, input.opmcId, input.cpeType)]));
         const refused = [...decisions.entries()].flatMap(([serial, d]) => (d.kind === 'REFUSED' ? [{ serial, message: d.message }] : []));
         const failed = cpeReceiptGate({
             mode: input.mode, opmcChosen: !!opmc, inScope: !!opmc && (scope === undefined || scope.includes(opmc.id)), storeLinked: !!opmc?.storeId,
-            contractorChosen: !!contractor, contractorOfRtom: !!contractor && contractor.status === 'ACTIVE' && contractor.opmcId === input.opmcId,
             receivedDate: input.receivedDate?.slice(0, 10) || null, today: colombo(), lines, refused,
         }).find((c) => !c.ok);
         if (failed) throw AppError.badRequest(`CPE_RECEIPT_CHECK: ${failed.text}`);
@@ -159,7 +157,7 @@ export class CpeSerialService {
 
             const receipt = await tx.cpeReceipt.create({
                 data: {
-                    receiptNumber, mode: input.mode, opmcId: input.opmcId, storeId, contractorId: input.mode === 'DIRECT_TO_CONTRACTOR' ? contractor!.id : null,
+                    receiptNumber, mode: input.mode, opmcId: input.opmcId, storeId, contractorId: null,
                     cpeType: input.cpeType, model, sltReference, receivedDate: receivedAt, quantity: serials.length, remarks: input.remarks?.trim().slice(0, 500) || null, createdById: input.userId,
                 },
             });
@@ -197,16 +195,11 @@ export class CpeSerialService {
                 }
             }
 
-            let issueNumber: string | null = null;
-            if (input.mode === 'DIRECT_TO_CONTRACTOR') {
-                const issue = await IssueService.issueMaterial({ contractorId: contractor!.id, storeId, month: colombo().slice(0, 7), userId: input.userId, items: [{ itemId, quantity: qty, serials }] }, tx);
-                issueNumber = (issue as { issueNumber: string }).issueNumber;
-                await tx.cpeReceipt.update({ where: { id: receipt.id }, data: { issueNumber } });
-            }
-            return { id: receipt.id, receiptNumber, issueNumber, quantity: qty, mode: input.mode, rtom: opmc!.rtom };
+            // no MIN here: the serial reaches a contractor only through the service order it is installed on (issueFromRtomStore)
+            return { id: receipt.id, receiptNumber, issueNumber: null, quantity: qty, mode: input.mode, rtom: opmc!.rtom };
         }, { maxWait: 10_000, timeout: 90_000 });
 
-        AuditService.log({ userId: input.userId, action: 'RECORD_CPE_RECEIPT', entity: 'CPE_RECEIPT', entityId: result.id, newValue: { ...result, cpeType: input.cpeType, contractorId: input.contractorId ?? null } }).catch(() => undefined);
+        AuditService.log({ userId: input.userId, action: 'RECORD_CPE_RECEIPT', entity: 'CPE_RECEIPT', entityId: result.id, newValue: { ...result, cpeType: input.cpeType } }).catch(() => undefined);
         return result;
     }
 
@@ -367,6 +360,33 @@ export class CpeSerialService {
         });
         const reuse = plan.reuse.map((p) => evaluated.find((e) => e.input.serial === p.serial)!).filter((e) => !!e.rowId && !!e.fromSod && e.fromSod !== order.id);
         return { enforcement, plan, installLines, reuse, cpeItemIds: items.map((i) => i.id) };
+    }
+
+    /**
+     * Serials to install that are still in the RTOM's store: issue them to the order's contractor (a MIN from that store, ISSUED event) inside
+     * the completion transaction, so the material line that installs them finds them with the contractor. Returns the MIN numbers.
+     */
+    static async issueFromRtomStore(tx: TransactionClient, order: { opmcId: string | null }, contractorId: string | null, serials: string[], userId: string) {
+        if (!serials.length) return [] as string[];
+        const rows = await tx.inventoryItemSerial.findMany({
+            where: { serialNumber: { in: serials }, status: 'IN_STORE', cpeType: { not: null }, opmcId: order.opmcId ?? undefined, storeId: { not: null } },
+            select: { serialNumber: true, itemId: true, storeId: true },
+        });
+        if (!rows.length) return [];
+        if (!contractorId) throw AppError.badRequest('CPE_SERIAL_NO_CONTRACTOR: assign the contractor on the order before installing a CPE serial from the RTOM store');
+        const groups = new Map<string, { storeId: string; itemId: string; serials: string[] }>();
+        for (const r of rows) {
+            const key = `${r.storeId}|${r.itemId}`;
+            const g = groups.get(key) ?? { storeId: r.storeId!, itemId: r.itemId, serials: [] };
+            g.serials.push(r.serialNumber);
+            groups.set(key, g);
+        }
+        const numbers: string[] = [];
+        for (const g of groups.values()) {
+            const issue = await IssueService.issueMaterial({ contractorId, storeId: g.storeId, month: colombo().slice(0, 7), userId, items: [{ itemId: g.itemId, quantity: g.serials.length, serials: g.serials }] }, tx);
+            numbers.push((issue as { issueNumber: string }).issueNumber);
+        }
+        return numbers;
     }
 
     /** Upgrade keeping the customer's device: the serial moves from the earlier order of the same voice number to this one (no stock moves). */

@@ -10,9 +10,8 @@ export const dynamic = 'force-dynamic';
 
 const cell = z.union([z.string().max(200), z.number()]).nullish();
 export const cpeReceiptBodySchema = z.object({
-    mode: z.enum(['DIRECT_TO_CONTRACTOR']),
+    mode: z.enum(['TO_RTOM_STORE']),
     opmcId: databaseUuidSchema,
-    contractorId: databaseUuidSchema.nullish(),
     cpeType: z.enum(['ONT', 'STB', 'PHONE']),
     model: z.string().max(80).nullish(),
     sltReference: z.string().max(120).nullish(),
@@ -27,7 +26,7 @@ export const GET = apiHandler(async (_req, params) => {
     return CpeSerialService.receipts(params._userId);
 }, { permissions: [RBAC_PERMISSIONS.INVENTORY_CPE_READ] });
 
-// POST /api/cpe-serials/receipts: record (scan) the serials SLT gave a contractor of the RTOM - Area Coordinator / QC Officer
+// POST /api/cpe-serials/receipts: record (scan) the CPE serials SLT gave the RTOM, into the RTOM's store (no contractor: that is the order's)
 export const POST = apiHandler(async (_req, params, body: z.infer<typeof cpeReceiptBodySchema>) => {
     if (!params._userId) throw AppError.unauthorized('Authentication required');
     return CpeSerialService.receive({ userId: params._userId, ...body });

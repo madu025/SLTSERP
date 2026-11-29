@@ -52,7 +52,11 @@ test('on an order: only an SLT serial of the RTOM, with the order contractor, no
     assert.equal(checkSerialForOrder(null, ctx).code, 'CPE_SERIAL_NOT_FOUND');
     assert.equal(checkSerialForOrder(state({ opmcId: 'kd', rtom: 'R-KD' }), ctx).code, 'CPE_SERIAL_WRONG_RTOM');
     assert.equal(checkSerialForOrder(state({ contractorId: 'c2', contractorName: 'Other' }), ctx).code, 'CPE_SERIAL_NOT_WITH_CONTRACTOR');
-    assert.equal(checkSerialForOrder(state({ status: 'IN_STORE', contractorId: null }), ctx).code, 'CPE_SERIAL_NOT_WITH_CONTRACTOR');
+    // in the RTOM store: the order's save issues it to the order's contractor (owner, 29 Nov 2026); never from another RTOM's store
+    assert.equal(checkSerialForOrder(state({ status: 'IN_STORE', contractorId: null }), ctx).code, 'CPE_SERIAL_IN_RTOM_STORE');
+    assert.equal(checkSerialForOrder(state({ status: 'IN_STORE', contractorId: null }), { ...ctx, contractorId: null }).ok, true);
+    assert.equal(checkSerialForOrder(state({ status: 'IN_STORE', contractorId: null, opmcId: 'kd', rtom: 'R-KD' }), ctx).code, 'CPE_SERIAL_WRONG_RTOM');
+    assert.equal(checkSerialForOrder(state({ status: 'FAULTY', contractorId: null }), ctx).code, 'CPE_SERIAL_NOT_WITH_CONTRACTOR');
     assert.equal(checkSerialForOrder(state({ status: 'INSTALLED', sodId: 'o9', soNum: 'KX9' }), ctx).code, 'CPE_SERIAL_ALREADY_INSTALLED');
     assert.equal(checkSerialForOrder(state({ status: 'INSTALLED', sodId: 'o1' }), ctx).code, 'CPE_SERIAL_ON_THIS_ORDER');
     assert.equal(checkSerialForOrder(state({ cpeType: 'STB' }), ctx).code, 'CPE_SERIAL_WRONG_TYPE');
@@ -66,16 +70,14 @@ test('upgrade keeping the existing device: the serial must be the one already at
     assert.equal(checkSerialForOrder(state(), ctx).code, 'CPE_SERIAL_NOT_AT_CUSTOMER');
 });
 
-test('a receipt needs its RTOM store, the contractor of that RTOM, a date and a clean list', () => {
+test('a receipt needs its RTOM store, a date and a clean list; no contractor (the RTOM owns the serials)', () => {
     const lines = readCpeLines([{ row: 1, serial: 'AAA11111' }], 'ONT');
-    const ok = { mode: 'DIRECT_TO_CONTRACTOR', opmcChosen: true, inScope: true, storeLinked: true, contractorChosen: true, contractorOfRtom: true, receivedDate: "2026-11-28", today: "2026-11-28", lines, refused: [] as { serial: string; message: string }[] };
+    const ok = { mode: 'TO_RTOM_STORE', opmcChosen: true, inScope: true, storeLinked: true, receivedDate: "2026-11-28", today: "2026-11-28", lines, refused: [] as { serial: string; message: string }[] };
     const first = (o: Partial<typeof ok>) => cpeReceiptGate({ ...ok, ...o }).find((c) => !c.ok)?.text ?? null;
     assert.equal(first({}), null);
     assert.match(first({ storeLinked: false })!, /no store linked/);
     assert.match(first({ inScope: false })!, /not one of yours/);
-    assert.match(first({ contractorChosen: false })!, /Choose the contractor/);
-    assert.match(first({ mode: 'TO_STORE' })!, /recorded to the contractor/);
-    assert.match(first({ contractorOfRtom: false })!, /does not work in this RTOM/);
+    assert.match(first({ mode: 'DIRECT_TO_CONTRACTOR' })!, /recorded to the RTOM/);
     assert.match(first({ receivedDate: '2026-11-29' })!, /not in the future/);
     assert.match(first({ lines: readCpeLines([{ row: 7, serial: 'x' }], 'ONT') })!, /Row 7: Serial number is too short/);
     assert.match(first({ refused: [{ serial: 'AAA11111', message: 'Serial AAA11111 belongs to R-KD' }] })!, /belongs to R-KD/);

@@ -27,7 +27,8 @@ export const CPE_STATUS_LABEL: Record<string, string> = {
 export const CPE_REISSUE_STATUSES: readonly string[] = ['RECOVERED', 'FAULTY', 'RETURNED_TO_SLT'];
 
 /** Recording CPE is a service order job (Area Coordinator, QC Officer), not the stores' (owner, 28 Nov 2026): serials are always recorded to a contractor. */
-export const CPE_RECEIPT_MODES = ['DIRECT_TO_CONTRACTOR'] as const;
+/** CPE serials from SLT belong to the RTOM: they go into the RTOM's store; the contractor is the one assigned on the service order (owner, 29 Nov 2026). */
+export const CPE_RECEIPT_MODES = ['TO_RTOM_STORE'] as const;
 export type CpeReceiptMode = (typeof CPE_RECEIPT_MODES)[number];
 
 export const CPE_MAX_LINES = 500;
@@ -235,6 +236,11 @@ export function checkSerialForOrder(state: CpeSerialState | null, ctx: CpeOrderC
         if (ctx.serviceOrderId && state.sodId === ctx.serviceOrderId) return { ok: true, code: 'CPE_SERIAL_ON_THIS_ORDER', message: 'Already recorded on this order' };
         return { ok: false, code: 'CPE_SERIAL_ALREADY_INSTALLED', message: `Already installed on order ${state.soNum ?? ''}`.trimEnd() };
     }
+    // In the RTOM's store: the save issues it to the order's contractor (MIN) and installs it.
+    if (state.status === 'IN_STORE') {
+        if (!ctx.opmcId || state.opmcId !== ctx.opmcId) return { ok: false, code: 'CPE_SERIAL_WRONG_RTOM', message: `Serial belongs to ${state.rtom ?? 'another RTOM'}` };
+        return { ok: true, code: 'CPE_SERIAL_IN_RTOM_STORE', message: `In the ${state.rtom ?? 'RTOM'} store; issued to the order's contractor when the order is saved` };
+    }
     if (state.status !== 'ISSUED') return { ok: false, code: 'CPE_SERIAL_NOT_WITH_CONTRACTOR', message: `Serial is ${CPE_STATUS_LABEL[state.status] ?? state.status}, not with a contractor` };
     if (ctx.contractorId && state.contractorId !== ctx.contractorId) {
         return { ok: false, code: 'CPE_SERIAL_NOT_WITH_CONTRACTOR', message: `Serial is with ${state.contractorName ?? 'another contractor'}, not the order's contractor` };
@@ -247,8 +253,6 @@ export interface CpeReceiptGateInput {
     opmcChosen: boolean;
     inScope: boolean;
     storeLinked: boolean;
-    contractorChosen: boolean;
-    contractorOfRtom: boolean;
     receivedDate: string | null;
     today: string;
     lines: CpeLine[];
@@ -259,12 +263,10 @@ export interface CpeReceiptGateInput {
 export function cpeReceiptGate(i: CpeReceiptGateInput): { ok: boolean; text: string }[] {
     const bad = i.lines.filter((l) => l.problem);
     return [
-        { ok: (CPE_RECEIPT_MODES as readonly string[]).includes(i.mode), text: 'CPE serials are recorded to the contractor who received them' },
+        { ok: (CPE_RECEIPT_MODES as readonly string[]).includes(i.mode), text: 'CPE serials are recorded to the RTOM' },
         { ok: i.opmcChosen, text: 'Choose the RTOM' },
         { ok: i.inScope, text: 'That RTOM is not one of yours' },
         { ok: i.storeLinked, text: 'This RTOM has no store linked yet: the administrator links it in Inventory / Stores (store form, RTOMs)' },
-        { ok: i.mode !== 'DIRECT_TO_CONTRACTOR' || i.contractorChosen, text: 'Choose the contractor who received the devices' },
-        { ok: i.mode !== 'DIRECT_TO_CONTRACTOR' || !i.contractorChosen || i.contractorOfRtom, text: 'That contractor does not work in this RTOM' },
         { ok: !!i.receivedDate && i.receivedDate <= i.today, text: 'Enter the date the devices were received (not in the future)' },
         { ok: i.lines.length > 0, text: 'Add at least one serial' },
         { ok: i.lines.length <= CPE_MAX_LINES, text: `At most ${CPE_MAX_LINES} serials at a time` },
