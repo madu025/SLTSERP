@@ -298,20 +298,23 @@ function ContractorDetail({ c, itemFilter, setItemFilter, sectionRef }: { c: Con
                 {c.items.length === 0 ? (
                     <p className="px-4 py-6 text-sm text-slate-900">This contractor holds no material. Material appears here after an issue note (MIN) from the store.</p>
                 ) : (
-                    <div className="overflow-x-auto">
-                        <table className="min-w-full">
-                            <thead className="bg-white"><tr className="border-b border-slate-300"><th className={th}>Item</th><th className={th}>Code</th><th className={`${th} text-right`}>In hand</th></tr></thead>
-                            <tbody className="divide-y divide-slate-200">
+                    // a long list (30 to 50 items) is laid out in two or three columns and scrolls in its own box
+                    <div className={c.items.length > 16 ? 'max-h-[70vh] overflow-y-auto' : ''}>
+                        {items.length === 0 ? (
+                            <p className="px-4 py-6 text-center text-sm text-slate-900">No item matches the filter.</p>
+                        ) : (
+                            <ul className={`grid gap-x-6 px-4 py-1 ${items.length > 8 ? 'md:grid-cols-2' : ''} ${items.length > 24 ? '2xl:grid-cols-3' : ''}`}>
                                 {items.map((i) => (
-                                    <tr key={i.code} className="hover:bg-slate-50">
-                                        <td className={`${td} font-medium`}>{i.name}</td>
-                                        <td className={`${td} text-xs text-slate-700`}>{i.code}</td>
-                                        <td className={`${td} whitespace-nowrap text-right`}><span className="text-base font-bold tabular-nums">{qty(i.quantity)}</span> <span className="text-xs text-slate-700">{i.unit}</span></td>
-                                    </tr>
+                                    <li key={i.code} className="flex items-baseline justify-between gap-3 border-b border-slate-200 py-2">
+                                        <span className="min-w-0">
+                                            <span className="block truncate text-sm font-medium text-slate-900" title={i.name}>{i.name}</span>
+                                            <span className="block text-xs text-slate-700">{i.code}</span>
+                                        </span>
+                                        <span className="shrink-0 whitespace-nowrap text-right"><span className="text-base font-bold tabular-nums text-slate-900">{qty(i.quantity)}</span> <span className="text-xs text-slate-700">{i.unit}</span></span>
+                                    </li>
                                 ))}
-                                {items.length === 0 && <tr><td colSpan={3} className={`${td} text-center`}>No item matches the filter.</td></tr>}
-                            </tbody>
-                        </table>
+                            </ul>
+                        )}
                     </div>
                 )}
             </div>
