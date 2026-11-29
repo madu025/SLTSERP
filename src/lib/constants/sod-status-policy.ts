@@ -214,7 +214,11 @@ export function decideStatusWrite(input: StatusWriteInput): StatusWriteDecision 
 
     // Rule 5: an out-of-order feed row (older CON_STATUS_DATE than what we stored) cannot rewrite
     // history backwards. Only evaluated for downgrades: a rank increase is never a history rewrite.
+    // DISAPPEARED is exempt: it is the ERP's own inference, anchored at the moment the order was missed,
+    // not a portal record. An order back on the live worklist carries its older assignment date, and
+    // comparing the two left it parked as DISAPPEARED while the portal listed it ASSIGNED.
     if (
+        current !== SodStatus.DISAPPEARED &&
         isDowngrade &&
         incomingAnchor &&
         storedAnchor &&

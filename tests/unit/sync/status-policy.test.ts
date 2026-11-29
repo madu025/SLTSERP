@@ -185,6 +185,14 @@ describe('rule 5 - STALE_ANCHOR (out-of-order feed rows)', () => {
         assert.equal(d.reason, 'STALE_ANCHOR');
     });
 
+    it('lets the live worklist un-park a DISAPPEARED order even with an older assignment date (MGE202609290081228)', () => {
+        // DISAPPEARED is anchored when the ERP missed the order, so the portal's older ASSIGNED date is not history being rewritten.
+        assert.equal(verdict({
+            current: 'DISAPPEARED', incoming: 'ASSIGNED', actor: 'PORTAL_SWEEP',
+            incomingAnchor: older, storedAnchor: T0,
+        }).reason, 'APPLIED');
+    });
+
     it('tolerates the second-granularity rounding of CON_STATUS_DATE', () => {
         // 500ms behind a stored anchor is inside ANCHOR_TOLERANCE_MS, so the feed row is treated as
         // the same instant rather than as history being rewritten.
