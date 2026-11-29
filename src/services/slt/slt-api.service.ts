@@ -56,7 +56,8 @@ export interface SLTReturnedSODReason {
 export class SLTApiService {
     private baseUrl = 'https://serviceportal.slt.lk/iShamp/contr/dynamic_load.php';
 
-    async fetchCompletedSODs(rtom: string, startDate: string, endDate: string): Promise<SLTServiceOrderData[]> {
+    /** `strict`: throw PORTAL_FETCH_FAILED when no endpoint answered, instead of returning an empty list (a failed read is not "no orders"). */
+    async fetchCompletedSODs(rtom: string, startDate: string, endDate: string, opts: { strict?: boolean } = {}): Promise<SLTServiceOrderData[]> {
         const endpoints = [
             `https://ishamp.slt.lk/iShamp/contr/dynamic_load?x=ftth&z=${rtom}_${startDate}_${endDate}_COMPLETED_SLTS`,
             `https://serviceportal.slt.lk/iShamp/contr/dynamic_load?x=ftth&z=${rtom}_${startDate}_${endDate}_COMPLETED_SLTS`,
@@ -92,6 +93,7 @@ export class SLTApiService {
                 // Try next endpoint
             }
         }
+        if (opts.strict) throw new Error(`PORTAL_FETCH_FAILED: no endpoint answered for ${rtom}`);
         return [];
     }
 
@@ -307,7 +309,8 @@ export class SLTApiService {
     /**
      * Fetch Regionally Rejected PAT Results
      */
-    async fetchOpmcRejected(rtom: string): Promise<SLTPATData[]> {
+    /** `strict`: throw PORTAL_FETCH_FAILED on an HTTP or network failure instead of returning an empty list. */
+    async fetchOpmcRejected(rtom: string, opts: { strict?: boolean } = {}): Promise<SLTPATData[]> {
         try {
             const url = `${this.baseUrl}?x=opmcpatrej&z=SLTS_${rtom}`;
             const response = await fetch(url, {
@@ -318,11 +321,15 @@ export class SLTApiService {
                 },
                 signal: AbortSignal.timeout(60000),
             });
-            if (!response.ok) return [];
+            if (!response.ok) {
+                if (opts.strict) throw new Error(`PORTAL_FETCH_FAILED: OPMC rejected list HTTP ${response.status} for ${rtom}`);
+                return [];
+            }
             const data = await response.json();
             return Array.isArray(data.data) ? data.data : [];
         } catch (err) {
             console.error(`SLT OPMC REJ API error for RTOM ${rtom}:`, err);
+            if (opts.strict) throw err instanceof Error && err.message.startsWith('PORTAL_FETCH_FAILED') ? err : new Error(`PORTAL_FETCH_FAILED: OPMC rejected list for ${rtom}`);
             return [];
         }
     }
@@ -353,7 +360,8 @@ export class SLTApiService {
     /**
      * Fetch RETURNED SODs from SLT portal
      */
-    async fetchReturnedSODs(rtom: string, startDate: string, endDate: string): Promise<SLTServiceOrderData[]> {
+    /** `strict`: as for fetchCompletedSODs. */
+    async fetchReturnedSODs(rtom: string, startDate: string, endDate: string, opts: { strict?: boolean } = {}): Promise<SLTServiceOrderData[]> {
         const endpoints = [
             `https://serviceportal.slt.lk/iShamp/contr/dynamic_load?x=ftth&z=${rtom}_${startDate}_${endDate}_RETURNED_SLTS`,
             `https://serviceportal.slt.lk/iShamp/contr/dynamic_load.php?x=ftth&z=${rtom}_${startDate}_${endDate}_RETURNED_SLTS`
@@ -388,6 +396,7 @@ export class SLTApiService {
                 // Try next endpoint
             }
         }
+        if (opts.strict) throw new Error(`PORTAL_FETCH_FAILED: no endpoint answered for ${rtom}`);
         return [];
     }
 

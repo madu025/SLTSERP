@@ -2000,11 +2000,22 @@ export class SODSyncService {
             const startDate = format(subMonths(today, 2), 'yyyy-MM-dd');
             const endDate = format(today, 'yyyy-MM-dd');
 
-            const [completedResults, rejectedResults, returnedResults] = await Promise.all([
-                sltApiService.fetchCompletedSODs(rtom, startDate, endDate),
-                sltApiService.fetchOpmcRejected(rtom),
-                sltApiService.fetchReturnedSODs(rtom, startDate, endDate)
+            // strict: a list that could not be read throws instead of coming back empty. A failed read must never
+            // turn into "not found anywhere", which would mark finished orders DISAPPEARED.
+            const lookups = await Promise.allSettled([
+                sltApiService.fetchCompletedSODs(rtom, startDate, endDate, { strict: true }),
+                sltApiService.fetchOpmcRejected(rtom, { strict: true }),
+                sltApiService.fetchReturnedSODs(rtom, startDate, endDate, { strict: true })
             ]);
+            const allPortalListsRead = lookups.every((l) => l.status === 'fulfilled');
+            if (!allPortalListsRead) {
+                const why = lookups.filter((l): l is PromiseRejectedResult => l.status === 'rejected').map((l) => String(l.reason?.message ?? l.reason)).join('; ');
+                console.warn(`[SYNC-DISAPPEARED] ${rtom}: a portal list could not be read (${why}); orders found in the other lists are still updated, none is marked DISAPPEARED this pass.`);
+            }
+            const settled = <T,>(l: PromiseSettledResult<T[]>): T[] => (l.status === 'fulfilled' ? l.value : []);
+            const completedResults = settled(lookups[0]);
+            const rejectedResults = settled(lookups[1]);
+            const returnedResults = settled(lookups[2]);
 
             const externalStatusMap = new Map<string, { status: string; statusDate: string; rawItem?: unknown }>();
 
@@ -2113,6 +2124,9 @@ export class SODSyncService {
                             updated++;
                         }
                     }
+                } else if (!allPortalListsRead) {
+                    // Not found, but one of the lists was not read: unknown, not missing. Try again next pass.
+                    continue;
                 } else {
                     // Disappeared and not found anywhere in completed or rejected -> mark as DISAPPEARED
                     console.log(`[SYNC-DISAPPEARED] SOD ${disappearedSod.soNum} not found in completed/rejected lists. Marking as DISAPPEARED.`);
