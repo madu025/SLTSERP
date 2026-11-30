@@ -231,13 +231,12 @@ export class SODQueryService {
 
         // The page's own scope (which statuses belong on this page), without the user's filters. Every summary card counts
         // inside it, so a card never counts orders the list would not show (completed or returned orders on Pending, etc.).
-        // The Return page keeps its month-wide status cards: its Pending / In Progress / Assigned cards describe the month, not the list.
         // Pending's default view lists only the open statuses, so the cards count only those too (an order whose status is
         // PAT_REJECTED or RETURN is not on this list, whatever its portal note says)
         const pendingDefaultStatus: Prisma.ServiceOrderWhereInput = { status: { in: (SOD_PENDING_DEFAULT_STATUSES as unknown as ServiceOrderStatus[]).filter((x) => x !== ServiceOrderStatus.DISAPPEARED) } };
         const pageScope: Prisma.ServiceOrderWhereInput[] = filter === 'pending' && statusFilter === 'RETURN'
             ? [{ sltsStatus: { notIn: excludedSltsStatuses }, status: { notIn: completionStatuses } }]
-            : filter === 'return' ? [] : [...andFilters.slice(scopeStart), ...(filter === 'pending' && statusFilter === 'DEFAULT' ? [pendingDefaultStatus] : [])];
+            : [...andFilters.slice(scopeStart), ...(filter === 'pending' && statusFilter === 'DEFAULT' ? [pendingDefaultStatus] : [])];
         const summaryScopedWhere: Prisma.ServiceOrderWhereInput = { AND: [...(summaryWhereClause.AND as Prisma.ServiceOrderWhereInput[]), ...pageScope] };
 
         if (offlineOnly) andFilters.push({ isOfflineWorkOrder: true });
@@ -257,6 +256,9 @@ export class SODQueryService {
                 andFilters.push({ isOfflineWorkOrder: true });
             } else if (statusFilter === 'DISAPPEARED') {
                 andFilters.push({ sltsStatus: ServiceOrderStatus.DISAPPEARED });
+            } else if (['PENDING', 'INPROGRESS', 'ASSIGNED', 'PROV_CLOSED'].includes(statusFilter)) {
+                // The status shown on the row and counted by the summary cards is the portal status (sltsStatus), not the work status
+                andFilters.push({ sltsStatus: statusFilter as ServiceOrderStatus });
             } else {
                 andFilters.push({ status: statusFilter as ServiceOrderStatus });
             }
@@ -269,9 +271,9 @@ export class SODQueryService {
             if (patFilter === 'READY') {
                 andFilters.push({ isInvoicable: true });
             } else if (patFilter === 'OPMC_REJECTED') {
-                andFilters.push({ opmcPatStatus: 'REJECTED' });
+                andFilters.push({ opmcPatStatus: { in: ['REJECTED', 'PAT_REJECTED'] } });
             } else if (patFilter === 'HO_REJECTED') {
-                andFilters.push({ hoPatStatus: 'REJECTED' });
+                andFilters.push({ hoPatStatus: { in: ['REJECTED', 'PAT_REJECTED'] } });
             } else if (patFilter === 'HO_PASS' || patFilter === 'PAT_PASSED') {
                 andFilters.push({ hoPatStatus: 'PAT_PASSED' });
             } else if (patFilter === 'SLTS_PASS') {

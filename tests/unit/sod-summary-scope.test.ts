@@ -14,3 +14,11 @@ test('every summary card query counts inside the page scope, so a card never cou
 test('the Not on portal list card uses the list month window', () => {
     assert.match(src, /filter === 'pending' && month && year \? \{ createdAt:/);
 });
+
+test('list filters use the same values the cards count: PAT_REJECTED spelling and the portal status', () => {
+    assert.match(src, /opmcPatStatus: \{ in: \['REJECTED', 'PAT_REJECTED'\] \}/);
+    assert.match(src, /hoPatStatus: \{ in: \['REJECTED', 'PAT_REJECTED'\] \}/);
+    assert.match(src, /\['PENDING', 'INPROGRESS', 'ASSIGNED', 'PROV_CLOSED'\]\.includes\(statusFilter\)/);
+    const cards = fs.readFileSync('src/app/service-orders/work-order/components/SODSummary.tsx', 'also'.length ? 'utf8' : 'utf8');
+    assert.ok(!/patBreakdown\?\.(opmc|ho|slt)\?\.(REJECTED|APPROVED)/.test(cards), 'cards must count PAT_REJECTED / PAT_PASSED');
+});

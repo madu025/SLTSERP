@@ -46,6 +46,11 @@ interface SODSummaryProps {
     missingCount: number;
 }
 
+// PAT status values are stored as PAT_PASSED / PAT_REJECTED (older rows: APPROVED / REJECTED); count both spellings
+const sumKeys = (m: Record<string, number> | undefined, keys: string[]) => keys.reduce((n, k) => n + (m?.[k] || 0), 0);
+const REJ = ['PAT_REJECTED', 'REJECTED'];
+const PASS = ['PAT_PASSED', 'APPROVED'];
+
 export function SODSummary({ filterType, summary, missingCount }: SODSummaryProps) {
     // Page-specific card configurations
     const renderCards = () => {
@@ -55,27 +60,27 @@ export function SODSummary({ filterType, summary, missingCount }: SODSummaryProp
                     <>
                         <SummaryCard 
                             title="Total Returns" 
-                            value={summary.totalReturns || summary.totalSod || 0} 
+                            value={summary.totalSod || 0} 
                             icon={AlertCircle} 
                             colorClass="bg-rose-500/10 text-rose-600 dark:text-rose-400" 
                         />
                         <SummaryCard 
-                            title="Pending" 
-                            value={summary.statusBreakdown?.PENDING || 0} 
+                            title="With Contractor" 
+                            value={summary.contractorAssigned || 0} 
+                            icon={UserCheck} 
+                            colorClass="bg-violet-500/10 text-violet-600 dark:text-violet-400" 
+                        />
+                        <SummaryCard 
+                            title="No Contractor" 
+                            value={Math.max((summary.totalSod || 0) - (summary.contractorAssigned || 0), 0)} 
                             icon={FileText} 
                             colorClass="bg-amber-500/10 text-amber-600 dark:text-amber-400" 
                         />
                         <SummaryCard 
-                            title="In Progress" 
-                            value={summary.statusBreakdown?.INPROGRESS || 0} 
-                            icon={Activity} 
+                            title="With Appointment" 
+                            value={summary.appointments || 0} 
+                            icon={CalendarCheck} 
                             colorClass="bg-blue-500/10 text-blue-600 dark:text-blue-400" 
-                        />
-                        <SummaryCard 
-                            title="Assigned" 
-                            value={summary.statusBreakdown?.ASSIGNED || 0} 
-                            icon={UserCheck} 
-                            colorClass="bg-violet-500/10 text-violet-600 dark:text-violet-400" 
                         />
                     </>
                 );
@@ -90,22 +95,10 @@ export function SODSummary({ filterType, summary, missingCount }: SODSummaryProp
                             colorClass="bg-rose-500/10 text-rose-600 dark:text-rose-400" 
                         />
                         <SummaryCard 
-                            title="Missing from Sync" 
+                            title="Disappeared (all months)" 
                             value={missingCount || 0} 
                             icon={AlertCircle} 
                             colorClass="bg-rose-500/10 text-rose-600 dark:text-rose-400" 
-                        />
-                        <SummaryCard 
-                            title="Last Month" 
-                            value={summary.statusBreakdown?.DISAPPEARED || 0} 
-                            icon={FileText} 
-                            colorClass="bg-slate-500/10 text-slate-600 dark:text-slate-400" 
-                        />
-                        <SummaryCard 
-                            title="This Month" 
-                            value={(summary as any).thisMonthCount || 0} 
-                            icon={CalendarCheck} 
-                            colorClass="bg-blue-500/10 text-blue-600 dark:text-blue-400" 
                         />
                     </>
                 );
@@ -132,8 +125,8 @@ export function SODSummary({ filterType, summary, missingCount }: SODSummaryProp
                             colorClass="bg-amber-500/10 text-amber-600 dark:text-amber-400" 
                         />
                         <SummaryCard 
-                            title="Rejected" 
-                            value={(summary.patBreakdown?.opmc?.REJECTED || 0) + (summary.patBreakdown?.ho?.REJECTED || 0) + (summary.patBreakdown?.slt?.REJECTED || 0)} 
+                            title="Rejected PAT (OPMC + HO)" 
+                            value={sumKeys(summary.patBreakdown?.opmc, REJ) + sumKeys(summary.patBreakdown?.ho, REJ)} 
                             icon={AlertCircle} 
                             colorClass="bg-rose-500/10 text-rose-600 dark:text-rose-400" 
                         />
@@ -150,20 +143,20 @@ export function SODSummary({ filterType, summary, missingCount }: SODSummaryProp
                             colorClass="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" 
                         />
                         <SummaryCard 
-                            title="Pending PAT" 
-                            value={(summary.patBreakdown?.opmc?.PENDING || 0) + (summary.patBreakdown?.ho?.PENDING || 0) + (summary.patBreakdown?.slt?.PENDING || 0)} 
+                            title="Pending HO PAT" 
+                            value={summary.patBreakdown?.ho?.PENDING || 0} 
                             icon={ClipboardList} 
                             colorClass="bg-amber-500/10 text-amber-600 dark:text-amber-400" 
                         />
                         <SummaryCard 
-                            title="Approved PAT" 
-                            value={(summary.patBreakdown?.opmc?.APPROVED || 0) + (summary.patBreakdown?.ho?.APPROVED || 0) + (summary.patBreakdown?.slt?.APPROVED || 0)} 
+                            title="HO PAT Passed" 
+                            value={sumKeys(summary.patBreakdown?.ho, PASS)} 
                             icon={UserCheck} 
                             colorClass="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" 
                         />
                         <SummaryCard 
-                            title="Rejected PAT" 
-                            value={(summary.patBreakdown?.opmc?.REJECTED || 0) + (summary.patBreakdown?.ho?.REJECTED || 0) + (summary.patBreakdown?.slt?.REJECTED || 0)} 
+                            title="Rejected PAT (OPMC + HO)" 
+                            value={sumKeys(summary.patBreakdown?.opmc, REJ) + sumKeys(summary.patBreakdown?.ho, REJ)} 
                             icon={AlertCircle} 
                             colorClass="bg-rose-500/10 text-rose-600 dark:text-rose-400" 
                         />
