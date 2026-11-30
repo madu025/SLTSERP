@@ -232,9 +232,12 @@ export class SODQueryService {
         // The page's own scope (which statuses belong on this page), without the user's filters. Every summary card counts
         // inside it, so a card never counts orders the list would not show (completed or returned orders on Pending, etc.).
         // The Return page keeps its month-wide status cards: its Pending / In Progress / Assigned cards describe the month, not the list.
+        // Pending's default view lists only the open statuses, so the cards count only those too (an order whose status is
+        // PAT_REJECTED or RETURN is not on this list, whatever its portal note says)
+        const pendingDefaultStatus: Prisma.ServiceOrderWhereInput = { status: { in: (SOD_PENDING_DEFAULT_STATUSES as unknown as ServiceOrderStatus[]).filter((x) => x !== ServiceOrderStatus.DISAPPEARED) } };
         const pageScope: Prisma.ServiceOrderWhereInput[] = filter === 'pending' && statusFilter === 'RETURN'
             ? [{ sltsStatus: { notIn: excludedSltsStatuses }, status: { notIn: completionStatuses } }]
-            : filter === 'return' ? [] : andFilters.slice(scopeStart);
+            : filter === 'return' ? [] : [...andFilters.slice(scopeStart), ...(filter === 'pending' && statusFilter === 'DEFAULT' ? [pendingDefaultStatus] : [])];
         const summaryScopedWhere: Prisma.ServiceOrderWhereInput = { AND: [...(summaryWhereClause.AND as Prisma.ServiceOrderWhereInput[]), ...pageScope] };
 
         if (offlineOnly) andFilters.push({ isOfflineWorkOrder: true });
@@ -491,7 +494,7 @@ export class SODQueryService {
                     ...(filter === 'pending' && month && year ? { createdAt: { gte: new Date(year, month - 1, 1), lt: new Date(year, month, 1) } } : {}),
                     ...(filter === 'pending'
                         // Pending list: the open orders noted as off the portal worklist (their status is unchanged)
-                        ? { portalMissingSince: { not: null }, sltsStatus: { notIn: [...excludedSltsStatuses, ServiceOrderStatus.DISAPPEARED] }, status: { notIn: completionStatuses } }
+                        ? { portalMissingSince: { not: null }, sltsStatus: { notIn: [...excludedSltsStatuses, ServiceOrderStatus.DISAPPEARED] }, status: { notIn: completionStatuses }, ...(statusFilter === 'DEFAULT' ? pendingDefaultStatus : {}) }
                         : { sltsStatus: ServiceOrderStatus.DISAPPEARED })
                 }
             }),
