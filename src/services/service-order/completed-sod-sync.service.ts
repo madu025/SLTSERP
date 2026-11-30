@@ -1,3 +1,4 @@
+import { patFieldsFromCompletedFeed } from '@/lib/sod-pat-from-feed';
 import { prisma } from '@/lib/prisma';
 import { Prisma } from '@prisma/client';
 import { sltApiService } from '@/services/slt/slt-api.service';
@@ -99,11 +100,11 @@ export class CompletedSODSyncService {
                     const allSoNums = uniqueResults.map(r => r.SO_NUM);
                     const localSODsBatch = allSoNums.length > 0 ? await prisma.serviceOrder.findMany({
                         where: { soNum: { in: allSoNums } },
-                        select: { id: true, soNum: true, opmcId: true, sltsStatus: true, status: true, completedDate: true, customerName: true, ontSerialNumber: true, receivedDate: true, statusDate: true, orderType: true, package: true, serviceType: true, lea: true, woroTaskName: true, woroSeit: true, ftthInstSeit: true, ftthWifi: true, iptv: true, dropWireDistance: true, revenueAmount: true, contractorAmount: true }
+                        select: { id: true, soNum: true, opmcId: true, sltsStatus: true, status: true, completedDate: true, customerName: true, ontSerialNumber: true, receivedDate: true, statusDate: true, orderType: true, package: true, serviceType: true, lea: true, woroTaskName: true, woroSeit: true, ftthInstSeit: true, ftthWifi: true, iptv: true, dropWireDistance: true, revenueAmount: true, contractorAmount: true, opmcPatStatus: true, opmcPatDate: true, sltsPatStatus: true, hoPatStatus: true }
                     }) : [];
 
                     // Group local service orders by soNum in-memory
-                    type LocalSodRow = { id: string, soNum: string | null, opmcId: string, sltsStatus: string, status: string, completedDate: Date | null, customerName: string | null, ontSerialNumber: string | null, receivedDate: Date | null, statusDate: Date | null, orderType: string | null, package: string | null, serviceType: string | null, lea: string | null, woroTaskName: string | null, woroSeit: string | null, ftthInstSeit: string | null, ftthWifi: string | null, iptv: string | null, dropWireDistance: unknown, revenueAmount: unknown, contractorAmount: unknown };
+                    type LocalSodRow = { id: string, soNum: string | null, opmcId: string, sltsStatus: string, status: string, completedDate: Date | null, customerName: string | null, ontSerialNumber: string | null, receivedDate: Date | null, statusDate: Date | null, orderType: string | null, package: string | null, serviceType: string | null, lea: string | null, woroTaskName: string | null, woroSeit: string | null, ftthInstSeit: string | null, ftthWifi: string | null, iptv: string | null, dropWireDistance: unknown, revenueAmount: unknown, contractorAmount: unknown, opmcPatStatus: string | null, opmcPatDate: Date | null, sltsPatStatus: string | null, hoPatStatus: string | null };
                     const localSODsMap = new Map<string, LocalSodRow[]>();
                     localSODsBatch.forEach(sod => {
                         const key = sod.soNum;
@@ -305,6 +306,15 @@ export class CompletedSODSyncService {
                                             },
                                             select: { id: true }
                                         });
+                                        enrichedCount++;
+                                    }
+
+                                    // PAT moves on in the portal while an order keeps its (terminal) status here: PAT_OPMC_PASSED passes the OPMC PAT, and
+                                    // COMPLETED / PAT_CORRECTED after a rejection means it was corrected. Without this an order already INSTALL_CLOSED kept
+                                    // "PAT rejected" for good (voice 0112142618 and 0112537917, 30 Nov 2026).
+                                    const patFix = patFieldsFromCompletedFeed(sltData.CON_STATUS, rawCompletedDate, localSOD);
+                                    if (Object.keys(patFix).length > 0) {
+                                        await prisma.serviceOrder.update({ where: { id: localSOD.id }, data: patFix, select: { id: true } });
                                         enrichedCount++;
                                     }
 
