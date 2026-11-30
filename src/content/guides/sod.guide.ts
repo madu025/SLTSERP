@@ -3,7 +3,6 @@ import type { ModuleGuide } from './types';
 
 const LIST_PAGE = 'src/app/service-orders/work-order/page.tsx';
 const TABLE = 'src/app/service-orders/work-order/components/SODSheetTable.tsx';
-const DESK = 'src/app/service-orders/work-order/components/PendingDesk.tsx';
 const INVOICING = 'src/app/service-orders/invoicing/page.tsx';
 const CONTRACTOR_FINANCE = 'src/app/contractor/finance/page.tsx';
 const DISPATCH = 'src/app/finance/invoice-dispatch/page.tsx';
@@ -55,7 +54,7 @@ export const SOD_GUIDE: ModuleGuide = {
             page: '/service-orders/work-order',
             requires: RBAC_PERMISSIONS.SOD_READ,
             steps: [
-                'Orders arrive from the SLT portal (Update from portal) or are added by hand (Add order, Import Excel). New and open orders are on Service Orders → Pending SOD.',
+                'Orders arrive from the SLT portal (Update from Portal) or are added by hand (Manual Entry, Excel Import). New and open orders are on Service Orders → Pending SOD.',
                 'An office user assigns a contractor team to the order and, if needed, sets an appointment date.',
                 'When the work is done, the order is completed with Confirm Completion: date, team, DP, device serial numbers and the material used.',
                 'Finished orders move to Install Closed SOD or Completed SOD. The three PAT approvals (SLTS, OPMC, HO) are tracked on PAT Status Monitor.',
@@ -66,14 +65,14 @@ export const SOD_GUIDE: ModuleGuide = {
                 'Pending SOD shows orders that are still open. The finished stages, Return and Disappeared pages each have their own list under Service Orders.',
                 'Material Deviation compares the material your team entered with what SLT reported, so check it before billing.',
                 'An order cannot be completed without a contractor: pick the contractor who did the work on Confirm Completion (and before a bulk Complete). A finished order that came from the portal with no contractor shows a NO CONTRACTOR mark; assign the contractor from the list.',
-                'An order you add by hand with Add order sits on the same lists as the portal orders and carries a MANUAL mark; an Install Closed one needs its contractor.',
+                'An order you add by hand with Manual Entry sits on the same lists as the portal orders and carries a MANUAL mark; an Install Closed one needs its contractor.',
                 'Orders completed outside the portal carry an Offline mark. There is no separate page for them: press Offline only on any order list to see just those.',
                 'Contractors & Stock (Service Orders → Contractors & Stock) shows, for the contractors of your own RTOMs, how each is registered (status, registration number, contact, agreement, approvals, teams) and the material it holds in hand. It is view only and limited to your areas; the Area Manager, Engineer, Assistant Engineer, Area Coordinator and QC Officer all have it.',
             ],
             anchors: [
-                { file: DESK, text: 'Update from portal' },
-                { file: DESK, text: 'Add order' },
-                { file: DESK, text: 'Import Excel' },
+                { file: LIST_PAGE, text: 'Update from Portal' },
+                { file: LIST_PAGE, text: 'Manual Entry' },
+                { file: LIST_PAGE, text: 'Excel Import' },
                 { file: TABLE, text: 'Confirm Completion' },
                 { file: APPROVALS, text: 'Invoice Approvals' },
                 { file: INVOICING, text: 'Create invoices' },
@@ -94,8 +93,8 @@ export const SOD_GUIDE: ModuleGuide = {
                 'Open Service Orders → Pending SOD (or Completed SOD, Install Closed SOD, Return SOD, Disappeared SODs).',
                 'Pick the RTOM in the first dropdown. The list always shows one RTOM at a time; the dropdown only offers the RTOMs you are allowed to see.',
                 'On the Completed, Install Closed and Return pages also choose the month and year.',
-                'Type in the search box ("Search by order, customer or number" on Pending SOD) to find an order.',
-                'On Pending SOD use the status buttons (Work list, Every status, Assigned, In progress, Prov closed) and the Material filter (Material pending / Material done). The Filters button above the list adds filters for order number, customer, voice number, DP, appointment date, note, contractor and status.',
+                'Type in the search box ("Search orders, customers, numbers...") to find an order.',
+                'On Pending SOD use "Filter by Status" (Assigned, In Progress, Prov Closed) and the Material filter (Mat Pending / Mat Done). Each column heading also has its own filter.',
                 'Click a column heading to sort. The list shows 50 orders per page; use Prev / Next below the table.',
                 'Click the download icon (Export CSV) to export every order that matches your filters, not just the current page.',
             ],
@@ -104,9 +103,9 @@ export const SOD_GUIDE: ModuleGuide = {
                 'Which columns appear is decided by an administrator in the table settings.',
             ],
             anchors: [
-                { file: DESK, text: 'Search by order, customer or number' },
-                { file: DESK, text: 'Every status' },
-                { file: DESK, text: 'Material pending' },
+                { file: LIST_PAGE, text: 'Search orders, customers, numbers...' },
+                { file: LIST_PAGE, text: 'Filter by Status' },
+                { file: LIST_PAGE, text: 'Mat Pending' },
                 { file: LIST_PAGE, text: 'Export CSV' },
                 { file: LIST_PAGE, text: 'PAGE_LIMIT = 50' },
                 { file: 'src/app/service-orders/work-order/components/SODSummary.tsx', text: 'Total Pending' },
@@ -121,7 +120,7 @@ export const SOD_GUIDE: ModuleGuide = {
             requires: RBAC_PERMISSIONS.SOD_WRITE,
             steps: [
                 'Open Service Orders → Pending SOD and choose the RTOM.',
-                'Click Update from portal. It is disabled until an RTOM is chosen.',
+                'Click the refresh icon (Update from Portal). It is disabled until an RTOM is chosen.',
                 'When it finishes, a message tells you how many orders were created and updated, and how many were marked as missing.',
                 'On the Completed SOD page the same button checks the completed orders instead.',
             ],
@@ -130,7 +129,7 @@ export const SOD_GUIDE: ModuleGuide = {
                 'An order that arrived through the SLT Bridge browser extension shows a small marker with the tooltip "Synced via SLTS Bridge Chrome Extension Log".',
             ],
             anchors: [
-                { file: DESK, text: 'Update from portal' },
+                { file: LIST_PAGE, text: 'Update from Portal' },
                 { file: 'src/app/service-orders/work-order/hooks/useSODOperations.ts', text: 'marked as missing' },
                 { file: TABLE, text: 'Synced via SLTS Bridge Chrome Extension Log' },
             ],
@@ -143,10 +142,10 @@ export const SOD_GUIDE: ModuleGuide = {
             page: '/service-orders/work-order',
             requires: RBAC_PERMISSIONS.SOD_WRITE,
             steps: [
-                'On Service Orders → Pending SOD choose the RTOM, then click Add order.',
+                'On Service Orders → Pending SOD choose the RTOM, then click the + button (Manual Entry).',
                 'Fill in what you know: SO Number (optional for a manual order), Voice Number, Customer Name, Tech Contact, Order Type, Service Type, Package, DP, Sales Person and Address. Status is required.',
                 'Save. The order appears in the list for the RTOM you chose.',
-                'For many orders, click Import Excel, copy the rows from Excel including the header row, and paste them into the box.',
+                'For many orders, click the spreadsheet icon (Excel Import), copy the rows from Excel including the header row, and paste them into the box.',
             ],
             tips: [
                 'Orders added this way are marked as manual entries. Only manual entries can later be removed with the bulk "Remove" action.',
@@ -156,8 +155,8 @@ export const SOD_GUIDE: ModuleGuide = {
                 { file: 'src/components/modals/ManualEntryModal.tsx', text: 'SO Number (Optional for Manual)' },
                 { file: 'src/components/modals/ManualEntryModal.tsx', text: 'Sales Person' },
                 { file: 'src/components/modals/ExcelImportModal.tsx', text: 'Copy rows from Excel and paste here' },
-                { file: DESK, text: 'Add an order by hand' },
-                { file: DESK, text: 'Import Excel' },
+                { file: LIST_PAGE, text: 'title="Manual Entry"' },
+                { file: LIST_PAGE, text: 'title="Excel Import"' },
             ],
         },
         {

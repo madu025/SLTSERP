@@ -9,7 +9,7 @@ import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
-import { RefreshCw, Layers, Filter, Search, Calendar, AlertCircle, ChevronUp, ChevronDown, Download, X } from "lucide-react";
+import { RefreshCw, Plus, Layers, Filter, Search, Calendar, FileSpreadsheet, AlertCircle, ChevronUp, ChevronDown, Download, X } from "lucide-react";
 import { toast } from "sonner";
 import { ServiceOrder } from "@/types/service-order";
 import { OrderActionData, Contractor, InventoryItem, OrderCompletionData } from "@/types/service-order/order-action.types";
@@ -24,8 +24,6 @@ import { useSODOperations } from "./hooks/useSODOperations";
 import { useSODTable } from "./hooks/useSODTable";
 import { SODSummary } from "./components/SODSummary";
 import { SODSheetTable } from "./components/SODSheetTable";
-import { PendingSODBoard } from "./components/PendingSODBoard";
-import { PendingOverview, PendingToolbar } from "./components/PendingDesk";
 import { useTableColumnSettings } from "@/hooks/useTableColumnSettings";
 import { RBAC_PERMISSIONS } from '@/config/rbac-permissions';
 
@@ -472,22 +470,6 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
         setSortConfig({ key, direction });
     };
 
-    const pickStatus = (value: string) => {
-        setStatusFilter(value);
-        setCurrentPage(1);
-        setColumnFilters(prev => { const next = { ...prev }; delete next['sltsStatus']; return next; });
-    };
-
-    const clearFilters = () => {
-        setStatusFilter(filterType === 'completed' || filterType === 'install_closed' ? 'ALL' : 'DEFAULT');
-        setPatFilter(pageTitle === 'Invoicable Service Orders' ? 'READY' : 'ALL');
-        setMatFilter('ALL');
-        setOfflineOnly(false);
-        setCheckFilter('');
-        setColumnFilters({});
-        setCurrentPage(1);
-    };
-
     return (
         <div className="h-screen flex bg-background text-foreground overflow-hidden">
             <Sidebar />
@@ -495,43 +477,6 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
                 <Header />
                 <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
                     <div className="flex-none px-5 py-1 space-y-1">
-                        {filterType === 'pending' ? (
-                            <>
-                                {showMetrics && (
-                                    <PendingOverview
-                                        summary={summary}
-                                        missingCount={summary.missingCount || serviceOrders.filter((o: ServiceOrder) => o.comments?.includes('[MISSING FROM SYNC')).length}
-                                        statusFilter={statusFilter}
-                                        onPickStatus={pickStatus}
-                                    />
-                                )}
-                                <PendingToolbar
-                                    title={pageTitle}
-                                    showOverview={showMetrics}
-                                    onToggleOverview={() => { const newVal = !showMetrics; setShowMetrics(newVal); localStorage.setItem('sod_show_metrics', String(newVal)); }}
-                                    opmcs={safeOpmcs}
-                                    selectedRtomId={selectedRtomId}
-                                    onRtomChange={handleOpmcChange}
-                                    searchTerm={searchTerm}
-                                    onSearch={(v) => { setSearchTerm(v); setCurrentPage(1); }}
-                                    statusFilter={statusFilter}
-                                    onStatus={pickStatus}
-                                    matFilter={matFilter}
-                                    onMat={(v) => { setMatFilter(v); setCurrentPage(1); }}
-                                    offlineOnly={offlineOnly}
-                                    onOffline={() => { setOfflineOnly(v => !v); setCurrentPage(1); }}
-                                    anyFilter={statusFilter !== 'DEFAULT' || matFilter !== 'ALL' || offlineOnly || Object.keys(columnFilters).length > 0}
-                                    onClear={clearFilters}
-                                    onExport={handleExportCSV}
-                                    onSync={() => syncMutation.mutate()}
-                                    syncing={syncMutation.isPending}
-                                    needOneRtom={!selectedRtomId || selectedRtomId === 'ALL'}
-                                    onManual={() => setShowManualModal(true)}
-                                    onExcel={() => setShowExcelModal(true)}
-                                />
-                            </>
-                        ) : (
-                            <>
                         {showMetrics && (
                             <div className="pt-1">
                                 <SODSummary filterType={filterType} summary={summary} missingCount={summary.missingCount || serviceOrders.filter((o: ServiceOrder) => o.comments?.includes('[MISSING FROM SYNC')).length} />
@@ -560,7 +505,8 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
                                  </div>
 
                                  {/* Date Range Picker for completed/return views */}
-                                                                      <div className="flex items-center gap-1 px-2 py-0.5 bg-muted/60 rounded-lg border border-border/20 shrink-0">
+                                 {filterType !== 'pending' && (
+                                     <div className="flex items-center gap-1 px-2 py-0.5 bg-muted/60 rounded-lg border border-border/20 shrink-0">
                                          <Calendar className="w-3.5 h-3.5 text-muted-foreground" />
                                          <Select value={selectedMonth} onValueChange={(v) => { setSelectedMonth(v); setCurrentPage(1); }}>
                                              <SelectTrigger className="h-7 border-none bg-transparent w-[88px] focus:ring-0 shadow-none text-xs font-bold"><SelectValue /></SelectTrigger>
@@ -577,6 +523,7 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
                                              </SelectContent>
                                          </Select>
                                      </div>
+                                 )}
 
                                  <div className="relative flex items-center min-w-[200px] flex-1">
                                      <Search className="absolute left-2.5 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
@@ -585,6 +532,20 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
                              </div>
 
                              <div className="flex items-center gap-1.5 shrink-0">
+                                 {/* Status Filter (Only needed for Pending Dispatcher Grid) */}
+                                 {filterType === 'pending' && (
+                                     <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setCurrentPage(1); setColumnFilters(prev => { const next = { ...prev }; delete next['sltsStatus']; return next; }); }}>
+                                         <SelectTrigger className="h-7 w-[125px] border-border/40 bg-card text-xs font-semibold"><SelectValue /></SelectTrigger>
+                                         <SelectContent>
+                                             <SelectItem value="DEFAULT" className="text-xs">Filter by Status</SelectItem>
+                                             <SelectItem value="ALL" className="text-xs">Show All</SelectItem>
+                                             <SelectItem value="ASSIGNED" className="text-xs text-emerald-600 dark:text-emerald-400">Assigned</SelectItem>
+                                             <SelectItem value="INPROGRESS" className="text-xs">In Progress</SelectItem>
+                                             <SelectItem value="PROV_CLOSED" className="text-xs">Prov Closed</SelectItem>
+                                         </SelectContent>
+                                     </Select>
+                                 )}
+
                                  {/* PAT Filter (Only shown on dedicated PAT Status Monitor or Invoicable SOD pages) */}
                                  {(pageTitle?.includes('PAT') || pageTitle?.includes('Invoicable')) && (
                                      <Select value={patFilter} onValueChange={(v) => { setPatFilter(v); setCurrentPage(1); }}>
@@ -646,10 +607,10 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
                                  <Button variant="outline" size="sm" className="h-7 px-2.5 shadow-sm border-border/40 hover:bg-muted" onClick={() => syncMutation.mutate()} disabled={!selectedRtomId || selectedRtomId === 'ALL' || syncMutation.isPending} title="Update from Portal" aria-label={selectedRtomId === 'ALL' ? 'Update from Portal (choose one RTOM first)' : 'Update from Portal'}>
                                      <RefreshCw className={`w-3.5 h-3.5 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
                                  </Button>
+                                 {filterType === 'pending' && <Button size="sm" className="h-7 px-2.5 bg-primary hover:bg-primary-dark text-white font-semibold shadow-sm" onClick={() => setShowManualModal(true)} disabled={!selectedRtomId || selectedRtomId === 'ALL'} title="Manual Entry" aria-label={selectedRtomId === 'ALL' ? 'Manual Entry (choose one RTOM first)' : 'Manual Entry'}><Plus className="w-3.5 h-3.5" /></Button>}
+                                 {filterType === 'pending' && <Button variant="outline" size="sm" className="h-7 px-2.5 border-emerald-500/20 text-emerald-500 bg-emerald-500/5 hover:bg-emerald-500/10 shadow-sm" onClick={() => setShowExcelModal(true)} title="Excel Import"><FileSpreadsheet className="w-3.5 h-3.5" /></Button>}
                              </div>
                         </div>
-                            </>
-                        )}
                     </div>
 
                     <div className="flex-1 mx-5 mb-2 bg-card rounded-xl border border-border/40 shadow-sm flex flex-col min-h-0 overflow-hidden relative">
@@ -715,68 +676,37 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
                                     </div>
                                 </div>
                             ) : (
-                                filterType === 'pending' ? (
-                                    <PendingSODBoard
-                                        orders={serviceOrders}
-                                        contractors={contractors}
-                                        selectedIds={selectedIds}
-                                        toggleSelect={toggleSelect}
-                                        toggleAll={toggleAll}
-                                        isAllSelected={isAllSelected}
-                                        onSort={requestSort}
-                                        sortConfig={sortConfig}
-                                        visibleColumns={visibleColumns}
-                                        onUpdateField={async (id, data) => {
-                                            return updateStatusMutation.mutateAsync({ id, ...data });
-                                        }}
-                                        onOpenModal={(order, type) => {
-                                            setSelectedOrder(order);
-                                            if (type === 'detail') setShowDetailModal(true);
-                                            if (type === 'schedule') setShowScheduleModal(true);
-                                            if (type === 'comment') setShowCommentModal(true);
-                                            if (type === 'action') setShowActionModal(true);
-                                        }}
-                                        onPendingReturn={(order) => {
-                                            setSelectedOrder(order);
-                                            setPendingReturnOrder(order);
-                                            setShowCommentModal(true);
-                                        }}
-                                        columnFilters={columnFilters}
-                                        onColumnFiltersChange={setColumnFilters}
-                                    />
-                                ) : (
                                 <SODSheetTable
-                                        orders={serviceOrders}
-                                        filterType={filterType}
-                                        contractors={contractors}
-                                        selectedIds={selectedIds}
-                                        toggleSelect={toggleSelect}
-                                        toggleAll={toggleAll}
-                                        isAllSelected={isAllSelected}
-                                        onSort={requestSort}
-                                        sortConfig={sortConfig}
-                                        visibleColumns={visibleColumns}
-                                        canCheck={canCheck}
-                                        onTickPhotos={(order, checked) => tickPhotos([order.id], checked)}
-                                        onUpdateField={async (id, data) => {
-                                            return updateStatusMutation.mutateAsync({ id, ...data });
-                                        }}
-                                        onOpenModal={(order, type) => {
-                                            setSelectedOrder(order);
-                                            if (type === 'detail') setShowDetailModal(true);
-                                            if (type === 'schedule') setShowScheduleModal(true);
-                                            if (type === 'comment') setShowCommentModal(true);
-                                            if (type === 'action') setShowActionModal(true);
-                                        }}
-                                        onPendingReturn={(order) => {
-                                            setSelectedOrder(order);
-                                            setPendingReturnOrder(order);
-                                            setShowCommentModal(true);
-                                        }}
-                                        columnFilters={columnFilters}
-                                        onColumnFiltersChange={setColumnFilters}
-                                    />
-                                )
+                                    orders={serviceOrders}
+                                    filterType={filterType}
+                                    contractors={contractors}
+                                    selectedIds={selectedIds}
+                                    toggleSelect={toggleSelect}
+                                    toggleAll={toggleAll}
+                                    isAllSelected={isAllSelected}
+                                    onSort={requestSort}
+                                    sortConfig={sortConfig}
+                                    visibleColumns={visibleColumns}
+                                    canCheck={canCheck}
+                                    onTickPhotos={(order, checked) => tickPhotos([order.id], checked)}
+                                    onUpdateField={async (id, data) => {
+                                        return updateStatusMutation.mutateAsync({ id, ...data });
+                                    }}
+                                    onOpenModal={(order, type) => {
+                                        setSelectedOrder(order);
+                                        if (type === 'detail') setShowDetailModal(true);
+                                        if (type === 'schedule') setShowScheduleModal(true);
+                                        if (type === 'comment') setShowCommentModal(true);
+                                        if (type === 'action') setShowActionModal(true);
+                                    }}
+                                    onPendingReturn={(order) => {
+                                        setSelectedOrder(order);
+                                        setPendingReturnOrder(order);
+                                        setShowCommentModal(true);
+                                    }}
+                                    columnFilters={columnFilters}
+                                    onColumnFiltersChange={setColumnFilters}
+                                />
                             )}
                         </div>
 

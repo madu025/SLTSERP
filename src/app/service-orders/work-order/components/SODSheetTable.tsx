@@ -30,7 +30,7 @@ const readComfortable = (): boolean => {
 
 // Asia/Colombo-pinned date formatting: return/completed date cells and their column
 // filters must not depend on the viewer's machine timezone.
-export const fmtColomboDate = (value?: Date | string | null): string =>
+const fmtColomboDate = (value?: Date | string | null): string =>
     value
         ? new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Colombo", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(value))
         : "";
@@ -60,7 +60,7 @@ interface SODSheetTableProps {
     onTickPhotos?: (order: ServiceOrder, checked: boolean) => void;
 }
 
-export function getSlaAgingBadge(receivedDate?: Date | string | null) {
+function getSlaAgingBadge(receivedDate?: Date | string | null) {
     if (!receivedDate) return { text: 'N/A', days: 0, category: 'UNKNOWN', className: 'text-slate-500', rowClassName: '' };
     const recDate = new Date(receivedDate);
     if (isNaN(recDate.getTime())) return { text: 'N/A', days: 0, category: 'UNKNOWN', className: 'text-slate-500', rowClassName: '' };
