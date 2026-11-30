@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { slInstant, slDayKey, slStartOfDayKey, slDaysInMonth } from '../../src/lib/sl-time';
+import { slInstant, slDayKey, slStartOfDayKey, slDaysInMonth, slCalendarDaysBetween } from '../../src/lib/sl-time';
 import { monthBounds, lastMonths } from '../../src/services/core/company-health.service';
 import { resolvePeriod } from '../../src/services/ai/executive-metrics.service';
 
@@ -30,4 +30,15 @@ test('just after Colombo midnight at month start the new month is already curren
 test('weeks start on Monday in Colombo time', () => {
     const sundayNightUtc = new Date('2026-11-15T19:00:00Z'); // 00:30 Monday 16 Nov in Colombo
     assert.equal(resolvePeriod('this_week', sundayNightUtc).from.toISOString(), '2026-11-15T18:30:00.000Z');
+});
+
+test('SLA age counts Colombo calendar days, not 24-hour periods', () => {
+    // received 29/11 15:00 Colombo, viewed 30/11 10:00 Colombo: 19 hours, but one calendar day
+    assert.equal(slCalendarDaysBetween(new Date('2026-11-29T09:30:00Z'), new Date('2026-11-30T04:30:00Z')), 1);
+    // received 23:50 Colombo, viewed 00:10 next day Colombo
+    assert.equal(slCalendarDaysBetween(new Date('2026-11-29T18:20:00Z'), new Date('2026-11-29T18:40:00Z')), 1);
+    // same Colombo day across UTC midnight (05:00 and 05:40 Colombo on 30/11)
+    assert.equal(slCalendarDaysBetween(new Date('2026-11-29T23:30:00Z'), new Date('2026-11-30T00:10:00Z')), 0);
+    // future received date never goes negative
+    assert.equal(slCalendarDaysBetween(new Date('2026-12-02T00:00:00Z'), new Date('2026-11-30T00:00:00Z')), 0);
 });

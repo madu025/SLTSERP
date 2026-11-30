@@ -18,6 +18,7 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { getComputedSodStatus } from "@/lib/constants/sod-constants";
+import { slCalendarDaysBetween } from "@/lib/sl-time";
 import { getPreviousReturnDetails } from "@/lib/utils/sod-reassigned-utils";
 import { INVOICE_CHECK_COLUMNS, invoiceChecks, invoiceStage, checkDone, shortOrderType, type CheckState, type InvoiceCheckKey } from "@/lib/sod-invoice-checks";
 
@@ -62,9 +63,9 @@ interface SODSheetTableProps {
 function getSlaAgingBadge(receivedDate?: Date | string | null) {
     if (!receivedDate) return { text: 'N/A', days: 0, category: 'UNKNOWN', className: 'text-slate-500', rowClassName: '' };
     const recDate = new Date(receivedDate);
-    const now = new Date();
-    const diffTime = Math.max(0, now.getTime() - recDate.getTime());
-    const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+    if (isNaN(recDate.getTime())) return { text: 'N/A', days: 0, category: 'UNKNOWN', className: 'text-slate-500', rowClassName: '' };
+    // Colombo calendar days, not elapsed 24-hour periods: an order received yesterday is 1d this morning.
+    const diffDays = slCalendarDaysBetween(recDate, new Date());
 
     // 5-Tier Executive SLA Aging Breakdown (Management Target Breakdown)
     if (diffDays <= 2) {
@@ -1116,7 +1117,7 @@ export function SODSheetTable(props: SODSheetTableProps) {
                                              return (
                                                  <div className="flex items-center gap-1.5 font-sans">
                                                      <span className="text-[8.5px] font-medium text-muted-foreground font-mono" title="SO Issue / Received Date">
-                                                         {effectiveDate.toLocaleDateString('en-GB')}
+                                                         {fmtColomboDate(effectiveDate)}
                                                      </span>
                                                      {filterType === 'pending' && (() => {
                                                          const sla = getSlaAgingBadge(effectiveDate);

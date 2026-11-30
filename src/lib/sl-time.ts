@@ -15,3 +15,8 @@ export const slDayKey = (d: Date): string => slWall(d).toISOString().slice(0, 10
 export const slDaysInMonth = (year: number, month: number): number => new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
 /** Start of the Colombo day for a YYYY-MM-DD string. */
 export const slStartOfDayKey = (key: string): Date => { const [y, m, d] = key.split('-').map(Number); return slInstant(y, m - 1, d); };
+/** Colombo calendar days from `from` to `to` (received 29th, today 30th = 1, whatever the hour); never negative. */
+export const slCalendarDaysBetween = (from: Date, to: Date): number => {
+    const day = (d: Date) => Math.floor(slWall(d).getTime() / 86_400_000);
+    return Math.max(0, day(to) - day(from));
+};
