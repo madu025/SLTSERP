@@ -159,6 +159,11 @@ export function UserFormDrawer({
     return Object.keys(grouped).length > 0 ? grouped : ROLE_CATEGORIES;
   }, [options, initialData?.role]);
 
+  // Supervisors are looked up on the server as the administrator types (the user list is paged, so it cannot be filtered here)
+  const [supervisorSearch, setSupervisorSearch] = useState('');
+  const [supervisorQuery, setSupervisorQuery] = useState('');
+  // The chosen supervisor is kept apart from the search results, so its name stays on screen when the search changes
+  const [pickedSupervisor, setPickedSupervisor] = useState<{ id: string; name: string | null; username: string; employeeId?: string | null; role?: string } | null>(null);
   // Sync form and section when drawer opens/closes
   useEffect(() => {
     if (!open) return;
@@ -188,6 +193,9 @@ export function UserFormDrawer({
         setDesignationPicks({});
         setPrimarySection(null);
       }
+      setSupervisorSearch('');
+      setSupervisorQuery('');
+      setPickedSupervisor(initialData?.supervisor ?? null);
       setStep(1);
     }, 0);
     return () => clearTimeout(timer);
@@ -199,16 +207,13 @@ export function UserFormDrawer({
     form.clearErrors('opmcIds');
   };
 
-  // Supervisors are looked up on the server as the administrator types (the user list is paged, so it cannot be filtered here)
-  const [supervisorSearch, setSupervisorSearch] = useState('');
-  const [supervisorQuery, setSupervisorQuery] = useState('');
   useEffect(() => {
     const t = setTimeout(() => setSupervisorQuery(supervisorSearch.trim()), 250);
     return () => clearTimeout(t);
   }, [supervisorSearch]);
-  const { data: supervisorData } = useQuery<{ users: Array<UserProp> }>({
+  const { data: supervisorData, isFetching: supervisorFetching } = useQuery<{ users: Array<UserProp> }>({
     queryKey: ['supervisor-search', supervisorQuery],
-    enabled: open && step === 2,
+    enabled: open && step === 2 && supervisorQuery.length > 0,
     queryFn: async () => {
       const qs = new URLSearchParams({ limit: '30', status: 'active' });
       if (supervisorQuery) qs.set('search', supervisorQuery);
@@ -217,12 +222,12 @@ export function UserFormDrawer({
       return res.json();
     },
   });
-  const filteredSupervisors = useMemo(() => {
-    const list = (supervisorData?.users ?? []).filter((u) => u.id !== initialData?.id && !u.contractorId && !(u.role && u.role.startsWith('CONTRACTOR')));
-    const current = initialData?.supervisor;
-    if (current && !list.some((u) => u.id === current.id)) list.unshift({ id: current.id, name: current.name, username: current.username, role: '' });
-    return list;
-  }, [supervisorData, initialData]);
+  const filteredSupervisors = useMemo(
+    () => (supervisorQuery ? supervisorData?.users ?? [] : []).filter((u) => u.id !== initialData?.id && !u.contractorId && !(u.role && u.role.startsWith('CONTRACTOR'))),
+    [supervisorData, supervisorQuery, initialData],
+  );
+  // still typing (debounce) or waiting for the server: say so instead of "no match"
+  const supervisorSearching = supervisorSearch.trim() !== supervisorQuery || supervisorFetching;
 
   const handleFormSubmit = (data: UserFormValues) => {
     // the same checks the server makes, so the message shows next to the field
@@ -531,31 +536,56 @@ export function UserFormDrawer({
                       <FormItem className="space-y-2 pt-2">
                         <FormLabel className="text-[11px] font-bold uppercase text-slate-700">Reporting Supervisor (Optional)</FormLabel>
                         <div className="space-y-1.5">
-                          <Input
-                            type="text"
-                            placeholder="Type to search supervisor (name, username, employee ID)..."
-                            value={supervisorSearch}
-                            onChange={(e) => setSupervisorSearch(e.target.value)}
-                            className="h-9 text-xs bg-white border-slate-300 text-slate-900 placeholder:text-slate-500"
-                          />
-                          <Select onValueChange={field.onChange} value={field.value || 'none'}>
-                            <FormControl>
-                              <SelectTrigger className="h-10 text-sm bg-white font-semibold text-slate-900">
-                                <SelectValue placeholder="-- Select Supervisor --" />
-                              </SelectTrigger>
-                            </FormControl>
-                            <SelectContent className="max-h-60">
-                              <SelectItem value="none" className="text-slate-600 italic">None (Independent Officer)</SelectItem>
-                              {filteredSupervisors.map(u => (
-                                <SelectItem key={u.id} value={u.id!}>
-                                  {u.name || u.username} {u.employeeId ? `(#${u.employeeId})` : ''}{u.role ? ` • [${u.role.replace(/_/g, ' ')}]` : ''}
-                                </SelectItem>
-                              ))}
-                              {filteredSupervisors.length === 0 && (
-                                <div className="p-2 text-xs text-slate-600 italic text-center">No internal supervisors found</div>
+                          {/* the chosen supervisor, or none */}
+                          <div className="flex items-center justify-between gap-2 rounded-md border border-slate-300 bg-white px-3 h-10">
+                            {field.value && field.value !== 'none' ? (
+                              <>
+                                <span className="text-sm font-semibold text-slate-900 truncate">
+                                  {pickedSupervisor && pickedSupervisor.id === field.value
+                                    ? `${pickedSupervisor.name || pickedSupervisor.username}${pickedSupervisor.employeeId ? ` (#${pickedSupervisor.employeeId})` : ''}${pickedSupervisor.role ? ` • ${pickedSupervisor.role.replace(/_/g, ' ')}` : ''}`
+                                    : 'Selected supervisor'}
+                                </span>
+                                <button type="button" className="text-xs font-semibold text-rose-700 hover:underline shrink-0"
+                                  onClick={() => { field.onChange(''); setPickedSupervisor(null); }}>
+                                  Remove
+                                </button>
+                              </>
+                            ) : (
+                              <span className="text-sm font-semibold text-slate-700">None (Independent Officer)</span>
+                            )}
+                          </div>
+                          <FormControl>
+                            <Input
+                              type="text"
+                              placeholder="Type to search supervisor (name, username, employee ID)..."
+                              value={supervisorSearch}
+                              onChange={(e) => setSupervisorSearch(e.target.value)}
+                              onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
+                              className="h-9 text-xs bg-white border-slate-300 text-slate-900 placeholder:text-slate-500"
+                            />
+                          </FormControl>
+                          {supervisorSearch.trim() && (
+                            <div className="max-h-56 overflow-y-auto rounded-md border border-slate-300 bg-white divide-y divide-slate-100">
+                              {supervisorSearching && filteredSupervisors.length === 0 ? (
+                                <div className="p-2 text-xs text-slate-700 text-center">Searching...</div>
+                              ) : filteredSupervisors.length === 0 ? (
+                                <div className="p-2 text-xs text-slate-700 italic text-center">No staff member matches &quot;{supervisorSearch.trim()}&quot;</div>
+                              ) : (
+                                filteredSupervisors.map((u) => (
+                                  <button key={u.id} type="button"
+                                    className={`w-full text-left px-3 py-2 text-sm text-slate-900 hover:bg-blue-50 ${u.id === field.value ? 'bg-blue-50 font-semibold' : ''}`}
+                                    onClick={() => {
+                                      field.onChange(u.id);
+                                      setPickedSupervisor({ id: u.id!, name: u.name ?? null, username: u.username ?? '', employeeId: u.employeeId, role: u.role });
+                                      setSupervisorSearch('');
+                                    }}>
+                                    {u.name || u.username}
+                                    <span className="text-xs text-slate-600">{u.employeeId ? ` (#${u.employeeId})` : ''}{u.role ? ` • ${u.role.replace(/_/g, ' ')}` : ''}</span>
+                                  </button>
+                                ))
                               )}
-                            </SelectContent>
-                          </Select>
+                            </div>
+                          )}
                         </div>
                         <FormMessage />
                       </FormItem>
