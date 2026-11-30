@@ -20,7 +20,7 @@ import {
 import { getComputedSodStatus } from "@/lib/constants/sod-constants";
 import { slCalendarDaysBetween } from "@/lib/sl-time";
 import { getPreviousReturnDetails } from "@/lib/utils/sod-reassigned-utils";
-import { INVOICE_CHECK_COLUMNS, invoiceChecks, invoiceStage, checkDone, shortOrderType, type CheckState, type InvoiceCheckKey } from "@/lib/sod-invoice-checks";
+import { INVOICE_CHECK_COLUMNS, invoiceChecks, invoiceStage, checkDone, type CheckState, type InvoiceCheckKey } from "@/lib/sod-invoice-checks";
 
 // The Install Closed sheet's row height, remembered on this computer (read after hydration, so the server render stays compact)
 const noSubscribe = () => () => undefined;
@@ -667,7 +667,7 @@ export function SODSheetTable(props: SODSheetTableProps) {
                                 </th>
                                 )}
                                 {sheet && isColumnVisible('voiceNumber') && (
-                                <th className="w-[66px] px-1.5 py-1.5 border-r border-border/20 normal-case" title="Order type">Type</th>
+                                <th className="w-[136px] px-1.5 py-1.5 border-r border-border/20 normal-case" title="Order type as the SLT portal gives it">Order type</th>
                                 )}
                                 {isColumnVisible('ontSerialNumber') && (
                                 <th className="w-[115px] px-2 py-1.5 border-r border-border/20">
@@ -1162,7 +1162,7 @@ export function SODSheetTable(props: SODSheetTableProps) {
                                         {isColumnVisible('voiceNumber') && (sheet ? (
                                         <>
                                             <td className="px-2 border-r border-border/15 text-[10px] font-mono font-medium text-foreground truncate">{order.voiceNumber || "-"}</td>
-                                            <td className="px-1.5 border-r border-border/15 text-[10px] text-slate-800 dark:text-slate-200 truncate" title={order.orderType || undefined}>{shortOrderType(order.orderType)}</td>
+                                            <td className="px-1.5 border-r border-border/15 text-[10px] font-medium uppercase text-slate-800 dark:text-slate-200 truncate" title={order.orderType || undefined}>{order.orderType || "-"}</td>
                                         </>
                                         ) : (
                                         <td className="px-2 border-r border-border/15 py-1 text-[10px] font-medium text-foreground truncate" title={`${order.voiceNumber || ""} - ${order.orderType || ""}`}>

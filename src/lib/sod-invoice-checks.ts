@@ -56,15 +56,3 @@ export function invoiceStage(o: InvoiceCheckInput): InvoiceStage {
     if (o.sodApprovalStage === 'READY' || o.sodApprovalStage === 'CONFIRMED') return 'ready';
     return 'not_ready';
 }
-
-/** The order type in plain words for a narrow column (the full portal value stays in the tooltip). */
-export function shortOrderType(orderType: string | null | undefined): string {
-    const t = (orderType ?? '').toUpperCase();
-    if (!t) return '-';
-    if (t.includes('UPGRD') || t.includes('UPGRADE')) return 'Upgrade';
-    if (t.startsWith('CREATE')) return 'New';
-    if (t.includes('LOCATION')) return 'Relocate';
-    if (t.startsWith('MODIFY')) return 'Modify';
-    if (t.startsWith('DELETE')) return 'Delete';
-    return t.slice(0, 8);
-}
