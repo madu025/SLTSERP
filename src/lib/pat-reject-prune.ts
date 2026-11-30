@@ -3,6 +3,7 @@
  * PAT monitor's "SLT REJECTED" tab must follow it, so rows that are no longer on the list are marked
  * PAT_CORRECTED after each sync (shown on their own tab until SLT HQ passes them).
  *
+ * (The Pending SOD sweep uses the same rule: a short or empty portal answer never changes an order.)
  * The feed helper returns an empty list on any HTTP or network failure, so an empty or malformed answer is
  * never proof that nothing is rejected: acting on it would mark every row. Only a non-empty answer in which
  * every row carries an SO number is trusted.
