@@ -179,6 +179,7 @@ export class SODQueryService {
         const completionStatuses = SOD_QUERY_COMPLETION_STATUSES as unknown as ServiceOrderStatus[];
         const excludedSltsStatuses = SOD_EXCLUDED_FROM_PENDING as unknown as ServiceOrderStatus[];
 
+        const scopeStart = andFilters.length;
         if (filter === 'pending') {
             if (statusFilter === 'RETURN') {
                 andFilters.push({ sltsStatus: ServiceOrderStatus.RETURN });
@@ -227,6 +228,14 @@ export class SODQueryService {
                 ]
             });
         }
+
+        // The page's own scope (which statuses belong on this page), without the user's filters. Every summary card counts
+        // inside it, so a card never counts orders the list would not show (completed or returned orders on Pending, etc.).
+        // The Return page keeps its month-wide status cards: its Pending / In Progress / Assigned cards describe the month, not the list.
+        const pageScope: Prisma.ServiceOrderWhereInput[] = filter === 'pending' && statusFilter === 'RETURN'
+            ? [{ sltsStatus: { notIn: excludedSltsStatuses }, status: { notIn: completionStatuses } }]
+            : filter === 'return' ? [] : andFilters.slice(scopeStart);
+        const summaryScopedWhere: Prisma.ServiceOrderWhereInput = { AND: [...(summaryWhereClause.AND as Prisma.ServiceOrderWhereInput[]), ...pageScope] };
 
         if (offlineOnly) andFilters.push({ isOfflineWorkOrder: true });
         if (missingOnly) andFilters.push({ portalMissingSince: { not: null } });
@@ -431,24 +440,24 @@ export class SODQueryService {
             }),
             prisma.serviceOrder.groupBy({
                 by: ['sltsStatus'],
-                where: summaryWhereClause,
+                where: summaryScopedWhere,
                 _count: true
             }),
             prisma.serviceOrder.count({
                 where: {
-                    ...summaryWhereClause,
+                    ...summaryScopedWhere,
                     contractorId: { not: null }
                 }
             }),
             prisma.serviceOrder.count({
                 where: {
-                    ...summaryWhereClause,
+                    ...summaryScopedWhere,
                     scheduledDate: { not: null }
                 }
             }),
-            prisma.serviceOrder.groupBy({ by: ['opmcPatStatus'], where: summaryWhereClause, _count: true }),
-            prisma.serviceOrder.groupBy({ by: ['hoPatStatus'], where: summaryWhereClause, _count: true }),
-            prisma.serviceOrder.groupBy({ by: ['sltsPatStatus'], where: summaryWhereClause, _count: true }),
+            prisma.serviceOrder.groupBy({ by: ['opmcPatStatus'], where: summaryScopedWhere, _count: true }),
+            prisma.serviceOrder.groupBy({ by: ['hoPatStatus'], where: summaryScopedWhere, _count: true }),
+            prisma.serviceOrder.groupBy({ by: ['sltsPatStatus'], where: summaryScopedWhere, _count: true }),
             prisma.serviceOrder.count({
                 // FIX: raw opmcId can be the "ALL" sentinel — reuse the resolved
                 // OPMC scope (targetOpmcId / accessibleOpmcs) instead of passing
@@ -462,7 +471,9 @@ export class SODQueryService {
                             : params.accessibleOpmcs !== undefined
                                 ? { opmcId: '00000000-0000-0000-0000-000000000000' }
                                 : {}),
-                    sltsStatus: 'RETURN'
+                    sltsStatus: 'RETURN',
+                    // on the Return page the card counts the same orders as the list (its month window and PAT rule)
+                    ...(filter === 'return' ? { AND: [...(summaryWhereClause.AND as Prisma.ServiceOrderWhereInput[]), ...andFilters.slice(scopeStart)] } : {})
                 }
             }),
             prisma.serviceOrder.count({
