@@ -99,7 +99,7 @@ export const SOD_GUIDE: ModuleGuide = {
                 'Click the download icon (Export CSV) to export every order that matches your filters, not just the current page.',
             ],
             tips: [
-                'The cards at the top (for example Total Pending, Contractors, Appointments, Missing) summarise the current list. Use the arrow beside the page title to hide them.',
+                'The cards at the top give the picture of the chosen RTOM. Total Pending is the number of waiting orders in the list, without the orders marked Missing (they vanished from the portal and are counted under Missing). Contractors, Appointments and the status counts on the right (Asgd, Prog, Prov, Inst, Ret) count every order of the chosen RTOM, whatever its status. Use the arrow beside the page title to hide the cards.',
                 'Which columns appear is decided by an administrator in the table settings.',
             ],
             anchors: [

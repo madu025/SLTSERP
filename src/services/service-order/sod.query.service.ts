@@ -337,7 +337,7 @@ export class SODQueryService {
         const orderBy: Prisma.ServiceOrderOrderByWithRelationInput[] = [primaryOrderBy, { id: 'desc' }];
 
         // Run queries (using optimized summaryWhereClause for metrics queries)
-        const [total, items, statusGroups, contractorCount, appointmentCount, opmcGroups, hoGroups, sltGroups, returnCount, missingCount] = await Promise.all([
+        const [total, items, statusGroups, contractorCount, appointmentCount, opmcGroups, hoGroups, sltGroups, returnCount, missingCount, pendingExclMissing] = await Promise.all([
             prisma.serviceOrder.count({ where: whereClause }),
             (prisma.serviceOrder as unknown as { findMany: (args: unknown) => Promise<ServiceOrderItemWithIptv[]> }).findMany({
                 where: whereClause,
@@ -472,7 +472,12 @@ export class SODQueryService {
                                 : {}),
                     sltsStatus: ServiceOrderStatus.DISAPPEARED
                 }
-            })
+            }),
+            // "Total Pending" on the Pending SOD page leaves out the orders that vanished from the portal (they are counted
+            // under Missing). The list and its page count still include them; only this headline figure drops them.
+            filter === 'pending'
+                ? prisma.serviceOrder.count({ where: { AND: [...andFilters, { sltsStatus: { not: ServiceOrderStatus.DISAPPEARED } }] } })
+                : Promise.resolve(null)
         ]);
 
         const bridgeLogs = await prisma.extensionRawData.findMany({
@@ -497,7 +502,7 @@ export class SODQueryService {
                 nextCursor: items.length === limit ? items[items.length - 1].id : undefined
             },
             summary: {
-                totalSod: total,
+                totalSod: pendingExclMissing ?? total,
                 contractorAssigned: contractorCount,
                 appointments: appointmentCount,
                 missingCount,
