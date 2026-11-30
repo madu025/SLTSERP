@@ -227,9 +227,11 @@ export class SODSyncService {
      * Sync PAT results from SLT APIs (OPMC Rejected and PAT Success)
      */
     static async syncPatResults(opmcId: UUID, rtom: string) {
+        // strict: a failed read of the OPMC reject list throws instead of looking like "nothing is rejected", so the
+        // list can be trusted when it comes back (used below to mark the orders that left it)
         const [err, results] = await safe(Promise.all([
             sltApiService.fetchPATResults(rtom),
-            sltApiService.fetchOpmcRejected(rtom)
+            safe(sltApiService.fetchOpmcRejected(rtom, { strict: true }))
         ]));
 
         if (err || !results) {
@@ -237,9 +239,25 @@ export class SODSyncService {
             return { total: 0, updated: 0, error: String(err) };
         }
 
+        const [rejectReadErr, rejectedList] = results[1];
+        if (rejectReadErr) console.error(`[PAT-SYNC] OPMC reject list not read for ${rtom}:`, rejectReadErr);
+
+        // The OPMC reject list is live: an order leaves it when the contractor corrects it. Mark the rows of this RTOM that are no
+        // longer on it PAT_CORRECTED (kept, shown on the PAT CORRECTED tab), so the OPMC PAT REJECT count follows the portal.
+        // An unread or empty list never marks anything.
+        const liveRejected = trustedRejectFeedSoNums(rejectReadErr ? null : rejectedList);
+        if (liveRejected) {
+            const [markErr, marked] = await safe(prisma.sLTPATStatus.updateMany({
+                where: { rtom, source: 'SYNC', status: { in: ['PAT_OPMC_REJECTED', 'OPMC_REJECTED', 'REJECTED'] }, soNum: { notIn: liveRejected } },
+                data: { status: 'PAT_CORRECTED' },
+            }));
+            if (markErr) console.error(`[PAT-SYNC] Could not mark corrected OPMC rejects for ${rtom}:`, markErr);
+            else if (marked?.count) console.log(`[PAT-SYNC] ${rtom}: ${marked.count} OPMC reject row(s) no longer on the portal list marked PAT_CORRECTED.`);
+        }
+
         const sltData = [
             ...(results[0] || []),
-            ...(results[1] || [])
+            ...(rejectReadErr ? [] : (rejectedList || []))
         ];
 
             if (sltData.length === 0) return { total: 0, updated: 0 };

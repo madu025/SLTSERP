@@ -53,7 +53,7 @@ export default function PATStatusPage() {
     const tabs = [
         { id: 'OPMC_REJECTED', label: 'OPMC PAT REJECT' },
         { id: 'REJECTED', label: 'SLT REJECTED' },
-        { id: 'CORRECTED', label: 'SLT PAT CORRECTED' },
+        { id: 'CORRECTED', label: 'PAT CORRECTED' },
         { id: 'ACCEPTED', label: 'SLT HQ PAT ACCEPTED' }
     ];
 

@@ -746,9 +746,8 @@ export class SODQueryService {
             where.status = { in: ['PAT_REJECTED', 'REJECTED'] };
             where.source = 'HO_REJECTED';
         } else if (status === 'CORRECTED') {
-            // rejected by SLT HQ, no longer on the portal's reject list, not yet passed
+            // rejected (by the OPMC or by SLT HQ), no longer on the portal's reject list, not yet passed
             where.status = 'PAT_CORRECTED';
-            where.source = 'HO_REJECTED';
         } else if (status === 'OPMC_REJECTED') {
             where.status = { in: ['OPMC_REJECTED', 'REJECTED', 'PAT_OPMC_REJECTED'] };
             where.source = { in: ['SYNC', 'OPMC_REJECTED'] };
