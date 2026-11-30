@@ -5,7 +5,7 @@
  * (PAT_OPMC_PASSED). An order that is already INSTALL_CLOSED keeps that status (the feed may not move a finished order), so the PAT
  * fields were never updated for it and it showed the old "PAT rejected" for good, although the portal had moved on.
  *
- * Pure, so the rules are testable; the sync writes what it returns.
+ * Pure, so the rules are testable; the sync writes what it returns. Used by the completed sync for every stored order the list repeats.
  */
 
 export interface StoredPat {
