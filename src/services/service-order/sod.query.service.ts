@@ -703,6 +703,10 @@ export class SODQueryService {
         } else if (status === 'REJECTED') {
             where.status = { in: ['PAT_REJECTED', 'REJECTED'] };
             where.source = 'HO_REJECTED';
+        } else if (status === 'CORRECTED') {
+            // rejected by SLT HQ, no longer on the portal's reject list, not yet passed
+            where.status = 'PAT_CORRECTED';
+            where.source = 'HO_REJECTED';
         } else if (status === 'OPMC_REJECTED') {
             where.status = { in: ['OPMC_REJECTED', 'REJECTED', 'PAT_OPMC_REJECTED'] };
             where.source = { in: ['SYNC', 'OPMC_REJECTED'] };
@@ -754,6 +758,8 @@ export class SODQueryService {
                 patUser: r.patUser,
                 status: r.status,
                 statusDate: r.statusDate,
+                // when the sync noticed the order had left the reject list (PAT CORRECTED tab)
+                correctedSeenAt: r.status === 'PAT_CORRECTED' ? r.updatedAt : null,
                 source: r.source,
                 hasDuplicate: (r as unknown as { hasDuplicate: boolean }).hasDuplicate,
                 // Internal metadata

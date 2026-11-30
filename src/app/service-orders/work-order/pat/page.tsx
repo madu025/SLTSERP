@@ -32,6 +32,7 @@ interface PATOrder {
     patUser: string | null;
     status: string;
     statusDate: string | null;
+    correctedSeenAt?: string | null;
     hasDuplicate?: boolean;
 }
 
@@ -52,6 +53,7 @@ export default function PATStatusPage() {
     const tabs = [
         { id: 'OPMC_REJECTED', label: 'OPMC PAT REJECT' },
         { id: 'REJECTED', label: 'SLT REJECTED' },
+        { id: 'CORRECTED', label: 'SLT PAT CORRECTED' },
         { id: 'ACCEPTED', label: 'SLT HQ PAT ACCEPTED' }
     ];
 
@@ -98,6 +100,7 @@ export default function PATStatusPage() {
 
 
     const isOpmcReject = view === 'OPMC_REJECTED';
+    const isCorrected = view === 'CORRECTED';
 
     return (
         <div className="min-h-screen flex bg-[#f8f9fc]">
@@ -225,7 +228,10 @@ export default function PATStatusPage() {
                                                     <th className="px-4 py-2 text-left font-bold min-w-[150px]">STATUS <ArrowUpDown className="inline w-3 h-3 ml-2 opacity-30" /></th>
                                                     <th className="px-4 py-2 text-left font-bold min-w-[130px]">CONTRACTOR <ArrowUpDown className="inline w-3 h-3 ml-2 opacity-30" /></th>
                                                     <th className="px-4 py-2 text-left font-bold min-w-[110px]">PAT USER <ArrowUpDown className="inline w-3 h-3 ml-2 opacity-30" /></th>
-                                                    <th className="px-4 py-2 text-left font-bold min-w-[180px]">COMPLETED ON <ArrowUpDown className="inline w-3 h-3 ml-2 opacity-30" /></th>
+                                                    <th className="px-4 py-2 text-left font-bold min-w-[180px]">{isCorrected ? 'REJECTED ON' : 'COMPLETED ON'} <ArrowUpDown className="inline w-3 h-3 ml-2 opacity-30" /></th>
+                                                    {isCorrected && (
+                                                        <th className="px-4 py-2 text-left font-bold min-w-[180px]">CORRECTED (NOTICED) <ArrowUpDown className="inline w-3 h-3 ml-2 opacity-30" /></th>
+                                                    )}
                                                 </>
                                             )}
                                         </tr>
@@ -285,11 +291,14 @@ export default function PATStatusPage() {
                                                         <td className="px-4 py-2 text-slate-600">{order.orderType || '-'}</td>
                                                         <td className="px-4 py-2"><span className={cn(
                                                             "font-bold uppercase",
-                                                            view === 'ACCEPTED' ? "text-emerald-700" : "text-rose-700"
+                                                            view === 'ACCEPTED' ? "text-emerald-700" : isCorrected ? "text-amber-700" : "text-rose-700"
                                                         )}>{order.status}</span></td>
                                                         <td className="px-4 py-2 text-slate-600">{order.conName || 'SLTS'}</td>
                                                         <td className="px-4 py-2 text-slate-600 font-medium">{order.patUser || '-'}</td>
                                                         <td className="px-4 py-2 text-slate-500 whitespace-nowrap font-medium">{order.statusDate ? format(new Date(order.statusDate), 'MM/dd/yyyy hh:mm:ss a') : '-'}</td>
+                                                        {isCorrected && (
+                                                            <td className="px-4 py-2 text-slate-600 whitespace-nowrap font-medium">{order.correctedSeenAt ? format(new Date(order.correctedSeenAt), 'MM/dd/yyyy hh:mm:ss a') : '-'}</td>
+                                                        )}
                                                     </>
                                                 )}
                                             </tr>

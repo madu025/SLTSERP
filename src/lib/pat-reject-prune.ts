@@ -1,10 +1,10 @@
 /**
- * The SLT HQ reject list is a live list: an order leaves it when the rejection is cleared or the order is
- * resubmitted. The PAT monitor's "SLT REJECTED" tab must follow it, so rows that are no longer on the list
- * are removed after each sync.
+ * The SLT HQ reject list is a live list: an order leaves it when the contractor corrects the rejection. The
+ * PAT monitor's "SLT REJECTED" tab must follow it, so rows that are no longer on the list are marked
+ * PAT_CORRECTED after each sync (shown on their own tab until SLT HQ passes them).
  *
  * The feed helper returns an empty list on any HTTP or network failure, so an empty or malformed answer is
- * never proof that nothing is rejected: pruning then would wipe every row. Only a non-empty answer in which
+ * never proof that nothing is rejected: acting on it would mark every row. Only a non-empty answer in which
  * every row carries an SO number is trusted.
  */
 export function trustedRejectFeedSoNums(rows: ReadonlyArray<{ SO_NUM?: unknown }> | null | undefined): string[] | null {

@@ -463,17 +463,20 @@ export class SODSyncService {
             return { totalCached: 0, totalUpdated: 0, error: String(err) };
         }
 
-            // The portal list is live: drop rows whose order is no longer on it (rejection cleared or resubmitted),
-            // so the SLT REJECTED tab matches the portal. Uses the whole feed, not the date-filtered part below.
+            // The portal list is live: an order leaves it when the contractor corrects it. Mark such rows
+            // PAT_CORRECTED (kept, not deleted) so the SLT REJECTED tab matches the portal while the order stays
+            // visible until SLT HQ passes it; the approved sync then turns the same row into PAT_PASSED.
+            // Uses the whole feed, not the date-filtered part below.
             let pruned = 0;
             const liveSoNums = trustedRejectFeedSoNums(data);
             if (liveSoNums) {
-                const [pruneErr, res] = await safe(prisma.sLTPATStatus.deleteMany({
-                    where: { source: 'HO_REJECTED', soNum: { notIn: liveSoNums } },
+                const [pruneErr, res] = await safe(prisma.sLTPATStatus.updateMany({
+                    where: { source: 'HO_REJECTED', status: { in: ['PAT_REJECTED', 'REJECTED'] }, soNum: { notIn: liveSoNums } },
+                    data: { status: 'PAT_CORRECTED' },
                 }));
-                if (pruneErr) console.error('[PAT-SYNC] Could not prune HO rejected rows that left the portal list:', pruneErr);
+                if (pruneErr) console.error('[PAT-SYNC] Could not mark HO rejected rows that left the portal list as corrected:', pruneErr);
                 else pruned = res?.count ?? 0;
-                if (pruned > 0) console.log(`[PAT-SYNC] Removed ${pruned} HO rejected rows no longer on the portal list.`);
+                if (pruned > 0) console.log(`[PAT-SYNC] Marked ${pruned} HO rejected rows PAT_CORRECTED (no longer on the portal reject list).`);
             }
 
             const lastSyncSetting = await prisma.systemSetting.findUnique({ where: { key: 'LAST_HO_REJECTED_SYNC' } });
