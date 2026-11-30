@@ -17,6 +17,7 @@ import { SyncAuditService, syncCountersOf, tickWindow } from './sync/sync-audit.
 import { SODSltReportedMaterialService } from './sod-slt-reported-material.service';
 import { format, subMonths } from 'date-fns';
 import { safe } from '@/utils/safe-await.util';
+import { trustedRejectFeedSoNums } from '@/lib/pat-reject-prune';
 import { SOD_CHAIN_ENTRY_STATUSES } from '@/lib/sod-approval-rules';
 import { enqueueCronJob } from '@/lib/cron-enqueue';
 import {
@@ -462,17 +463,30 @@ export class SODSyncService {
             return { totalCached: 0, totalUpdated: 0, error: String(err) };
         }
 
+            // The portal list is live: drop rows whose order is no longer on it (rejection cleared or resubmitted),
+            // so the SLT REJECTED tab matches the portal. Uses the whole feed, not the date-filtered part below.
+            let pruned = 0;
+            const liveSoNums = trustedRejectFeedSoNums(data);
+            if (liveSoNums) {
+                const [pruneErr, res] = await safe(prisma.sLTPATStatus.deleteMany({
+                    where: { source: 'HO_REJECTED', soNum: { notIn: liveSoNums } },
+                }));
+                if (pruneErr) console.error('[PAT-SYNC] Could not prune HO rejected rows that left the portal list:', pruneErr);
+                else pruned = res?.count ?? 0;
+                if (pruned > 0) console.log(`[PAT-SYNC] Removed ${pruned} HO rejected rows no longer on the portal list.`);
+            }
+
             const lastSyncSetting = await prisma.systemSetting.findUnique({ where: { key: 'LAST_HO_REJECTED_SYNC' } });
             const filterDate = lastSyncSetting ? new Date(lastSyncSetting.value as string) : new Date(process.env.SYNC_EPOCH_START || '2020-01-01');
 
-            if (!data || data.length === 0) return { totalCached: 0, totalUpdated: 0 };
+            if (!data || data.length === 0) return { totalCached: 0, totalUpdated: 0, pruned };
 
             const filteredData = data.filter((item: SLTPATData) => {
                 const sDate = sltApiService.parseStatusDate(item.CON_STATUS_DATE);
                 return sDate && sDate >= filterDate;
             });
 
-            if (filteredData.length === 0) return { totalCached: 0, totalUpdated: 0 };
+            if (filteredData.length === 0) return { totalCached: 0, totalUpdated: 0, pruned };
 
             // Identify duplicates first
             const seenSoNums = new Set<string>();
@@ -594,7 +608,7 @@ export class SODSyncService {
                 }
             }
 
-            return { totalCached, totalUpdated };
+            return { totalCached, totalUpdated, pruned };
     }
 
     /**
