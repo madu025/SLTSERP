@@ -135,7 +135,7 @@ async function updateSyncStatus(status) {
 // ─── Core Push to ERP ────────────────────────────────────────────────
 async function pushToERP(payload) {
     const origin = await new Promise((r) => chrome.storage.local.get(['erpOrigin'], r))
-        .then(res => res.erpOrigin || 'https://sltserp.vercel.app');
+        .then(res => res.erpOrigin || 'https://slts.vynor.lk');
     const extensionKey = await getExtensionKey();
 
     const targetUrl = `${origin.replace(/\/+$/, '')}/api/service-orders/extension-push`;
@@ -269,6 +269,7 @@ function notifyERPTabs(payload) {
     const patterns = [
         "*://localhost/*",
         "*://127.0.0.1/*",
+        "*://slts.vynor.lk/*",
         "*://sltserp.vercel.app/*",
         "*://d2ixqikwtprwf0.cloudfront.net/*"
     ];
@@ -295,7 +296,7 @@ async function syncSLTCookie() {
     if (!cookie?.value) return;
 
     const origin = await new Promise((r) => chrome.storage.local.get(['erpOrigin'], r))
-        .then(res => res.erpOrigin || 'https://sltserp.vercel.app');
+        .then(res => res.erpOrigin || 'https://slts.vynor.lk');
     const extensionKey = await getExtensionKey();
 
     const headers = { 'Content-Type': 'application/json' };

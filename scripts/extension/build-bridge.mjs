@@ -26,7 +26,7 @@ const EXT_DIR = path.join(ROOT, 'public', 'slt-bridge');
 const PEM_FILE = path.join(ROOT, 'public', 'slt-bridge.pem');
 const CRX_FILE = path.join(ROOT, 'public', 'slt-bridge.crx');
 const XML_FILE = path.join(ROOT, 'public', 'slt-bridge-updates.xml');
-const DEFAULT_BASE_URL = 'https://sltserp.vercel.app';
+const DEFAULT_BASE_URL = 'https://slts.vynor.lk';
 /** Stable Firefox id - changing it later orphans every existing install. */
 const GECKO_ID = process.env.BRIDGE_GECKO_ID || 'slt-erp-bridge@slts.lk';
 

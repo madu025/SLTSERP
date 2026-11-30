@@ -38,7 +38,7 @@ param(
     [string] $Browser = 'all',
 
     # Base URL the staged copy is told to sync against.
-    [string] $UpdateUrlBase = 'https://sltserp.vercel.app',
+    [string] $UpdateUrlBase = 'https://slts.vynor.lk',
 
     [string] $GeckoId = 'slt-erp-bridge@slts.lk'
 )

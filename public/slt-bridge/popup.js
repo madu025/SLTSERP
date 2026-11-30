@@ -200,7 +200,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ─── Settings (Read-Only Status) ─────────────────────────────────
     const DEFAULT_KEY = 'slt-bridge-secret-2026';
-    const DEFAULT_ORIGIN = 'https://sltserp.vercel.app';
+    const DEFAULT_ORIGIN = 'https://slts.vynor.lk';
 
     function loadSettings() {
         chrome.storage.local.get(['extensionKey', 'erpOrigin'], (res) => {
