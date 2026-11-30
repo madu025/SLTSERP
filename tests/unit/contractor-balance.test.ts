@@ -42,11 +42,11 @@ test('a rollback gives back only lines that took stock from a batch', () => {
     assert.match(rollback, /if \(!isDecrementingUsage\) continue;\s*\/\/[^\n]*\n(\s*\/\/[^\n]*\n)*\s*if \(!m\.batchId\) continue;/);
 });
 
-test('the DISAPPEARED sweep gives the material back before it clears the contractor', () => {
+test('the portal sweep only notes an order that left the worklist: it never takes its material or contractor away', () => {
     const svc = read('src/services/service-order/sod.sync.service.ts');
-    const at = svc.indexOf("rollbackMaterialUsage(tx, disappearedSod.id, 'PORTAL_SWEEP')");
-    const clear = svc.indexOf('contractorId: null', at - 2000);
-    assert.ok(at > 0 && clear > at, 'rollback must come before contractorId: null');
+    assert.doesNotMatch(svc, /rollbackMaterialUsage\(tx, disappearedSod\.id, 'PORTAL_SWEEP'\)/, 'the sweep no longer rolls material back');
+    assert.doesNotMatch(svc, /DISAPPEARED_MARK/, 'the sweep no longer marks DISAPPEARED');
+    assert.match(svc, /data: \{ portalMissingSince: new Date\(\) \}/, 'it only sets the note');
 });
 
 test('a contractor return goes to the store that issued the item, not to any MAIN store', () => {

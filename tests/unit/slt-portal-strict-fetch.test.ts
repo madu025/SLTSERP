@@ -38,10 +38,10 @@ test('a real empty answer is still an empty list, and non-strict callers keep th
     });
 });
 
-test('the sync marks DISAPPEARED only when every portal list was read', () => {
+test('the sync notes an order as off the portal list only when every portal list was read', () => {
     const src = readFileSync('src/services/service-order/sod.sync.service.ts', 'utf8');
     assert.match(src, /fetchCompletedSODs\(rtom, startDate, endDate, \{ strict: true \}\)/);
     assert.match(src, /fetchOpmcRejected\(rtom, \{ strict: true \}\)/);
     assert.match(src, /fetchReturnedSODs\(rtom, startDate, endDate, \{ strict: true \}\)/);
-    assert.match(src, /\} else if \(!allPortalListsRead\) \{[\s\S]{0,200}continue;[\s\S]{0,80}\} else \{\s*\/\/ Disappeared and not found anywhere/);
+    assert.match(src, /\} else if \(!allPortalListsRead\) \{[\s\S]{0,200}continue;[\s\S]{0,80}\} else \{\s*\/\/ Off the worklist and not in the completed/);
 });
