@@ -477,6 +477,42 @@ export class SODSyncService {
                 if (pruneErr) console.error('[PAT-SYNC] Could not mark HO rejected rows that left the portal list as corrected:', pruneErr);
                 else pruned = res?.count ?? 0;
                 if (pruned > 0) console.log(`[PAT-SYNC] Marked ${pruned} HO rejected rows PAT_CORRECTED (no longer on the portal reject list).`);
+
+                // Restore: an earlier version of this step deleted such rows instead of marking them, and a PAT
+                // table reset drops them too. An order still flagged PAT_REJECTED that is off the portal list and
+                // has no PAT row is shown as PAT_CORRECTED. Insert-only (skipDuplicates): it never touches a row
+                // that exists, so a passed or re-rejected order is left alone. Idempotent.
+                const [restoreErr, restored] = await safe((async () => {
+                    const orphans = await prisma.serviceOrder.findMany({
+                        where: { hoPatStatus: 'PAT_REJECTED', soNum: { notIn: liveSoNums } },
+                        select: { soNum: true, rtom: true, lea: true, voiceNumber: true, serviceType: true, orderType: true, package: true, woroTaskName: true, hoPatDate: true },
+                    });
+                    if (orphans.length === 0) return 0;
+                    const known = new Set<string>();
+                    for (let i = 0; i < orphans.length; i += 2000) {
+                        const rows = await prisma.sLTPATStatus.findMany({
+                            where: { soNum: { in: orphans.slice(i, i + 2000).map(o => o.soNum) } },
+                            select: { soNum: true },
+                        });
+                        rows.forEach(r => known.add(r.soNum));
+                    }
+                    const missing = orphans.filter(o => !known.has(o.soNum));
+                    let created = 0;
+                    for (let i = 0; i < missing.length; i += 1000) {
+                        const res = await prisma.sLTPATStatus.createMany({
+                            skipDuplicates: true,
+                            data: missing.slice(i, i + 1000).map(o => ({
+                                soNum: o.soNum, rtom: o.rtom, lea: o.lea, voiceNumber: o.voiceNumber, sType: o.serviceType,
+                                orderType: o.orderType, task: o.woroTaskName, package: o.package,
+                                status: 'PAT_CORRECTED', source: 'HO_REJECTED', statusDate: o.hoPatDate,
+                            })),
+                        });
+                        created += res.count;
+                    }
+                    return created;
+                })());
+                if (restoreErr) console.error('[PAT-SYNC] Could not restore PAT CORRECTED rows for orders still flagged rejected:', restoreErr);
+                else if (restored) console.log(`[PAT-SYNC] Restored ${restored} PAT CORRECTED rows for orders flagged rejected but missing from the PAT monitor.`);
             }
 
             const lastSyncSetting = await prisma.systemSetting.findUnique({ where: { key: 'LAST_HO_REJECTED_SYNC' } });
