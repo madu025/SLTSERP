@@ -259,6 +259,8 @@ export class SODQueryService {
             } else if (['PENDING', 'INPROGRESS', 'ASSIGNED', 'PROV_CLOSED'].includes(statusFilter)) {
                 // The status shown on the row and counted by the summary cards is the portal status (sltsStatus), not the work status
                 andFilters.push({ sltsStatus: statusFilter as ServiceOrderStatus });
+                // on Pending the same open-status rule as the default view applies, so the three choices add up to Total Pending
+                if (filter === 'pending') andFilters.push({ status: { in: (SOD_PENDING_DEFAULT_STATUSES as unknown as ServiceOrderStatus[]).filter((x) => x !== ServiceOrderStatus.DISAPPEARED) } });
             } else {
                 andFilters.push({ status: statusFilter as ServiceOrderStatus });
             }
