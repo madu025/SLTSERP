@@ -217,7 +217,8 @@ export class ServiceOrderService {
 
             // GAP 1 FIX: Rollback material usage INSIDE the transaction when status is RETURN.
             // This ensures atomic consistency — if rollback fails, the status update is also rolled back.
-            const isTransitioningToReturn = data.sltsStatus === 'RETURN' && oldOrder.sltsStatus !== 'RETURN';
+            // DISAPPEARED gives the material back like RETURN does: the connection never completed
+            const isTransitioningToReturn = (data.sltsStatus === 'RETURN' && oldOrder.sltsStatus !== 'RETURN') || (data.sltsStatus === 'DISAPPEARED' && oldOrder.sltsStatus !== 'DISAPPEARED');
             if (isTransitioningToReturn) {
                 await SODMaterialService.rollbackMaterialUsage(tx, id, userId || 'SYSTEM');
                 // Reversal entry in General Ledger

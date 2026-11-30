@@ -3,7 +3,8 @@ import { SOD_WORKFLOW_STATUS_VALUES } from '@/lib/constants/sod-constants';
 
 export const serviceOrderPatchSchema = z.object({
     id: z.string().min(1, "ID is required"),
-    sltsStatus: z.enum(['INPROGRESS', 'ASSIGNED', 'COMPLETED', 'RETURN', 'PROV_CLOSED', 'INSTALL_CLOSED']).optional(),
+    // PENDING and DISAPPEARED are in the Status dropdown of Pending SOD: a person sets DISAPPEARED (the sync no longer does) and PENDING restores
+    sltsStatus: z.enum(['PENDING', 'INPROGRESS', 'ASSIGNED', 'COMPLETED', 'RETURN', 'PROV_CLOSED', 'INSTALL_CLOSED', 'DISAPPEARED']).optional(),
     completedDate: z.string().optional().nullable(),
     contractorId: z.string().optional().nullable(),
     comments: z.string().optional().nullable(),

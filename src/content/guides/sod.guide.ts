@@ -260,6 +260,7 @@ export const SOD_GUIDE: ModuleGuide = {
             requires: RBAC_PERMISSIONS.SOD_WRITE,
             steps: [
                 'To return an order, choose RETURN in its Status dropdown on Pending SOD (any status, including DISAPPEARED). A window asks for the reason and the return date; nothing changes until you confirm it. The order then appears on Return SOD with its return reason.',
+                'To mark an open order that is gone from the SLT portal, choose DISAPPEARED in its Status dropdown on Pending SOD. It leaves Pending SOD for the Disappeared SODs page, and any material recorded on it goes back to the contractor stock.',
                 'To restore a RETURN or DISAPPEARED order, set its status back to IN PROGRESS or ASSIGNED. The received date is reset and a "[RESTORED / RE-ASSIGNED]" note with the earlier reason is added to the comments.',
             ],
             tips: [

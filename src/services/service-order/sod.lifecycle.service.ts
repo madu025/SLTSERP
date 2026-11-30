@@ -43,7 +43,7 @@ export class SODLifecycleService {
         const updateData: Prisma.ServiceOrderUncheckedUpdateInput = {};
 
         if (sltsStatus) {
-            if (!['INPROGRESS', 'ASSIGNED', 'COMPLETED', 'RETURN', 'PROV_CLOSED', 'INSTALL_CLOSED'].includes(sltsStatus)) {
+            if (!['PENDING', 'INPROGRESS', 'ASSIGNED', 'COMPLETED', 'RETURN', 'PROV_CLOSED', 'INSTALL_CLOSED', 'DISAPPEARED'].includes(sltsStatus)) {
                 throw AppError.badRequest('INVALID_STATUS');
             }
             updateData.sltsStatus = sltsStatus as ServiceOrderStatus;
@@ -70,6 +70,16 @@ export class SODLifecycleService {
                     updateData.comments = existingComments ? `${existingComments}\n${restoreComment}` : restoreComment;
                 }
                 updateData.returnReason = null;
+            }
+
+            // A person marks an open order Disappeared (gone from the SLT portal): it leaves the Pending list for the Disappeared page.
+            // Both status fields move together (the DB invariant), the connection never completed, and the "not on the portal list" note is done.
+            if (sltsStatus === 'DISAPPEARED') {
+                updateData.status = 'DISAPPEARED' as ServiceOrderStatus;
+                updateData.completedDate = null;
+                updateData.portalMissingSince = null;
+                const reason = typeof data.returnReason === 'string' ? data.returnReason.trim() : '';
+                updateData.returnReason = reason || 'Marked Disappeared by a person (gone from the SLT portal)';
             }
 
             // A manual return carries the reason the person gave; without it the Return Reason column stays empty.
