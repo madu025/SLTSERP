@@ -476,6 +476,8 @@ export class SODQueryService {
                             : params.accessibleOpmcs !== undefined
                                 ? { opmcId: '00000000-0000-0000-0000-000000000000' }
                                 : {}),
+                    // same month window as the list, so the card matches what the "Not on portal list" button shows
+                    ...(filter === 'pending' && month && year ? { createdAt: { gte: new Date(year, month - 1, 1), lt: new Date(year, month, 1) } } : {}),
                     ...(filter === 'pending'
                         // Pending list: the open orders noted as off the portal worklist (their status is unchanged)
                         ? { portalMissingSince: { not: null }, sltsStatus: { notIn: [...excludedSltsStatuses, ServiceOrderStatus.DISAPPEARED] }, status: { notIn: completionStatuses } }
