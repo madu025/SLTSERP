@@ -99,6 +99,7 @@ export const SOD_GUIDE: ModuleGuide = {
                 'Click the download icon (Export CSV) to export every order that matches your filters, not just the current page.',
             ],
             tips: [
+                'If the work of some orders is done but the SLT portal keeps listing them as open (a portal error), select them on Pending SOD and press Close - portal error in the bar at the bottom, then write the reason. The orders are completed without a contractor or material, carry a PE mark, are never invoiced, and the sync does not reopen them.',
                 'The cards at the top give the picture of the chosen RTOM. Total Pending is the number of waiting orders in the list. Not on portal list counts the open orders the portal no longer lists. Contractors, Appointments and the status counts on the right (Asgd, Prog, Prov, Inst, Ret) count every order of the chosen RTOM, whatever its status. Use the arrow beside the page title to hide the cards.',
                 'Which columns appear is decided by an administrator in the table settings.',
             ],
@@ -125,7 +126,7 @@ export const SOD_GUIDE: ModuleGuide = {
                 'On the Completed SOD page the same button checks the completed orders instead.',
             ],
             tips: [
-                'Open orders the portal no longer returns keep their status and get a cloud-off icon on Pending SOD (they count in the "Not on portal list" card, and the Not on portal list button shows only them). Check such an order in i-Shamp; if it is gone, set its status to Disappeared. The Disappeared SODs page lists orders whose status is DISAPPEARED.',
+                'Open orders the portal no longer returns keep their status and get a cloud-off icon on Pending SOD (they count in the "Not on portal list" card, and the Not on portal list button shows only them). Check such an order in i-Shamp; if it is gone, set its status to Disappeared. The Disappeared SODs page lists orders whose status is DISAPPEARED. When SLT gives the same connection (same voice number and customer) a new SO number, the new order takes over the team, appointment and notes of the old one, and the old number is set to Disappeared with the reason "Replaced by <new number>"; both lists show a mark with the other number.',
                 'An order that arrived through the SLT Bridge browser extension shows a small marker with the tooltip "Synced via SLTS Bridge Chrome Extension Log".',
             ],
             anchors: [

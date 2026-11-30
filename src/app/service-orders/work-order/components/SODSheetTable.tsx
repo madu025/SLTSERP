@@ -3,7 +3,7 @@
 import React, { useState, useMemo, useSyncExternalStore } from "react";
 import { ServiceOrder } from "@/types/service-order";
 import { Contractor } from "@/types/service-order/order-action.types";
-import { Info, MessageSquare, CheckCircle2, Loader2, Check, Calendar, ChevronDown, CloudOff, WifiOff, Zap } from "lucide-react";
+import { Info, MessageSquare, CheckCircle2, Loader2, Check, Calendar, ChevronDown, CloudOff, Replace, WifiOff, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -1137,6 +1137,34 @@ Received ${fmtColomboDate(order.receivedDate)}` : ""}`
                                                     title="Synced via SLTS Bridge Chrome Extension Log"
                                                 >
                                                     <Zap className="w-2.5 h-2.5 text-indigo-500 animate-pulse" />
+                                                </span>
+                                            )}
+                                            {order.replacedBy && (
+                                                <span
+                                                    className={`${oneLine ? "p-0.5" : "px-1.5 py-0.5"} text-[8px] font-black uppercase rounded-md border border-slate-600 bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-100 shrink-0 inline-flex items-center gap-1 cursor-help`}
+                                                    title={`SLT gave this connection a new SO number: ${order.replacedBy.soNum} (${order.replacedBy.sltsStatus.replace(/_/g, " ").toLowerCase()}). This number was replaced.`}
+                                                    aria-label={`Replaced by ${order.replacedBy.soNum}`}
+                                                >
+                                                    <Replace className="w-3 h-3" />
+                                                    {!oneLine && `Replaced by ${order.replacedBy.soNum}`}
+                                                </span>
+                                            )}
+                                            {order.replaces && (
+                                                <span
+                                                    className={`${oneLine ? "p-0.5" : "px-1.5 py-0.5"} text-[8px] font-black uppercase rounded-md border border-indigo-600 bg-indigo-50 text-indigo-900 dark:bg-indigo-500/15 dark:text-indigo-100 shrink-0 inline-flex items-center gap-1 cursor-help`}
+                                                    title={`This order carries on the earlier SO number ${order.replaces}, which SLT replaced. Its team, appointment and notes were taken over.`}
+                                                    aria-label={`Replaces ${order.replaces}`}
+                                                >
+                                                    <Replace className="w-3 h-3" />
+                                                    {!oneLine && `Replaces ${order.replaces}`}
+                                                </span>
+                                            )}
+                                            {order.completionMode === "PORTAL_ERROR" && (
+                                                <span
+                                                    className="px-1 py-0.5 text-[8px] font-black uppercase rounded-md border border-amber-600 bg-amber-100 text-amber-950 dark:bg-amber-500/15 dark:text-amber-100 shrink-0 cursor-help"
+                                                    title="Closed by hand because of a portal error: the SLT portal kept listing the order as open. No contractor or material was recorded."
+                                                >
+                                                    PE
                                                 </span>
                                             )}
                                             {pendingSheet && order.portalMissingSince && (() => {

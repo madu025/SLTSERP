@@ -18,6 +18,7 @@ import { SODSltReportedMaterialService } from './sod-slt-reported-material.servi
 import { format, subMonths } from 'date-fns';
 import { safe } from '@/utils/safe-await.util';
 import { trustedRejectFeedSoNums } from '@/lib/pat-reject-prune';
+import { replacingOrderOf, REPLACEMENT_WINDOW_DAYS } from '@/lib/sod-replacement';
 import { SOD_CHAIN_ENTRY_STATUSES } from '@/lib/sod-approval-rules';
 import { enqueueCronJob } from '@/lib/cron-enqueue';
 import {
@@ -798,6 +799,68 @@ export class SODSyncService {
         if (dated > 0) console.log(`[SYNC] Self-heal: set the completion date of ${dated} finished SODs from their portal status date.`);
 
         return { installClosed, returned, restored };
+    }
+
+    /**
+     * SLT sometimes gives the same connection a new SO number: the old order drops off the portal and a new one arrives with the
+     * same voice number (and the same customer). The old order is not lost, it was replaced. For each open order that is no longer
+     * on the portal worklist (noted, or DISAPPEARED) and has a newer order of the same connection:
+     *  - the new order takes over what staff had set on the old one (team, appointment, notes), where it has none of its own;
+     *  - the old order is set to DISAPPEARED with the reason "Replaced by <new SO>", so it leaves the Pending list.
+     * Idempotent: an old order already marked "Replaced by" is skipped. Rules: src/lib/sod-replacement.ts.
+     */
+    static async linkReplacedOrders(opmcId: UUID): Promise<number> {
+        const since = new Date(Date.now() - REPLACEMENT_WINDOW_DAYS * 86_400_000);
+        const olds = await prisma.serviceOrder.findMany({
+            where: {
+                opmcId,
+                createdAt: { gte: since },
+                voiceNumber: { not: null },
+                OR: [{ sltsStatus: 'DISAPPEARED' }, { portalMissingSince: { not: null }, sltsStatus: { in: ['PENDING', 'INPROGRESS', 'ASSIGNED', 'PROV_CLOSED'] } }],
+                NOT: { returnReason: { startsWith: 'Replaced by' } },
+            },
+            select: { id: true, soNum: true, voiceNumber: true, customerName: true, sltsStatus: true, createdAt: true, opmcId: true, contractorId: true, teamId: true, directTeam: true, scheduledDate: true, scheduledTime: true, comments: true },
+        });
+        if (olds.length === 0) return 0;
+        const voices = [...new Set(olds.map((o) => o.voiceNumber as string))];
+        const siblings = await prisma.serviceOrder.findMany({
+            where: { opmcId, voiceNumber: { in: voices }, createdAt: { gte: since } },
+            select: { id: true, soNum: true, voiceNumber: true, customerName: true, sltsStatus: true, createdAt: true, opmcId: true, contractorId: true, teamId: true, directTeam: true, scheduledDate: true, scheduledTime: true, comments: true },
+        });
+        const ref = (o: (typeof siblings)[number]) => ({ soNum: o.soNum as string, opmcId: o.opmcId, voiceNumber: o.voiceNumber, customerName: o.customerName, sltsStatus: o.sltsStatus as string, createdAt: o.createdAt });
+        const refs = siblings.map(ref);
+        let linked = 0;
+        for (const old of olds) {
+            const next = replacingOrderOf(ref(old), refs);
+            if (!next) continue;
+            const fresh = siblings.find((s) => s.soNum === next.soNum);
+            if (!fresh) continue;
+            const [err] = await safe(prisma.$transaction(async (tx) => {
+                const carry: Prisma.ServiceOrderUncheckedUpdateInput = {};
+                if (!fresh.contractorId && old.contractorId) { carry.contractorId = old.contractorId; carry.teamId = old.teamId; }
+                if (!fresh.directTeam && old.directTeam) carry.directTeam = old.directTeam;
+                if (!fresh.scheduledDate && old.scheduledDate) { carry.scheduledDate = old.scheduledDate; carry.scheduledTime = old.scheduledTime; }
+                const mark = `[REPLACES ${old.soNum}]`;
+                if (!(fresh.comments ?? '').includes(mark)) {
+                    carry.comments = [fresh.comments, mark + (old.comments ? ` ${old.comments}` : '')].filter(Boolean).join('\n');
+                }
+                if (Object.keys(carry).length > 0) await tx.serviceOrder.update({ where: { id: fresh.id }, data: carry, select: { id: true } });
+                await applySodStatus({
+                    sodId: old.id as UUID,
+                    soNum: old.soNum as string,
+                    opmcId,
+                    next: { sltsStatus: 'DISAPPEARED', status: 'DISAPPEARED', completedDate: null, returnReason: `Replaced by ${fresh.soNum}` },
+                    anchor: new Date(),
+                    actor: 'PORTAL_SWEEP',
+                    reason: 'REPLACED_BY_NEW_SO',
+                    tx,
+                });
+            }));
+            if (err) console.error(`[SYNC-REPLACED] Could not link ${old.soNum} to ${fresh.soNum}:`, err);
+            else linked++;
+        }
+        if (linked > 0) console.log(`[SYNC-REPLACED] ${linked} order(s) linked to the SO number that replaced them.`);
+        return linked;
     }
 
     /**
@@ -2208,6 +2271,9 @@ export class SODSyncService {
                 else if (noted?.count) console.log(`[SYNC-MISSING] ${noted.count} order(s) newly noted as off the ${rtom} portal worklist (status unchanged).`);
             }
         }
+
+        // A new SO number for the same connection: link it to the order it replaced
+        if (!scopedToRange) await safe(this.linkReplacedOrders(opmcId));
 
         if (blockedByAuthority > 0) {
             const sample = authorityProtected.slice(0, 5).join(', ');

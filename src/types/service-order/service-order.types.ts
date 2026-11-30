@@ -53,10 +53,14 @@ export interface ServiceOrder {
         item?: { name: string; code: string; unit: string };
     }> | null;
     directTeam?: string | null;
-    completionMode?: 'ONLINE' | 'OFFLINE';
+    completionMode?: 'ONLINE' | 'OFFLINE' | 'PORTAL_ERROR';
     isOfflineWorkOrder?: boolean;
     /** Set when an open order is no longer on the SLT worklist (status unchanged). */
     portalMissingSince?: string | null;
+    /** The new SO number that replaced this order (same connection), when there is one. */
+    replacedBy?: { soNum: string; sltsStatus: string } | null;
+    /** The earlier SO number this order replaced. */
+    replaces?: string | null;
     offlineReference?: string | null;
     isManualEntry?: boolean;
     sodApprovalStage?: string | null;

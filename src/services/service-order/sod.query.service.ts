@@ -2,12 +2,15 @@ import { prisma } from '@/lib/prisma';
 import { Prisma, ServiceOrderStatus } from '@prisma/client';
 import { GetServiceOrdersParams } from '@/types/service-order/sod-sync.types';
 import { SOD_QUERY_COMPLETION_STATUSES, SOD_EXCLUDED_FROM_PENDING, SOD_PENDING_DEFAULT_STATUSES } from '@/lib/constants/sod-constants';
+import { replacedOrderOf, replacingOrderOf } from '@/lib/sod-replacement';
 import { isValidUuid } from '@/lib/uuid';
 import { UUID } from '@/types/common';
 import { SOD_PAT_OK, SOD_READY_STAGES } from '@/lib/sod-approval-rules';
 
 interface ServiceOrderItemWithIptv {
     id: UUID;
+    opmcId?: string | null;
+    portalMissingSince?: Date | null;
     soNum: string;
     voiceNumber: string | null;
     orderType: string;
@@ -492,10 +495,38 @@ export class SODQueryService {
         });
         const bridgeLogSet = new Set(bridgeLogs.map(l => l.soNum));
 
+        // Pending / Disappeared lists: say when an order's SO number was replaced by a new one for the same connection
+        const replacedBy = new Map<string, { soNum: string; sltsStatus: string }>();
+        const replaces = new Map<string, string>();
+        if ((filter === 'pending' || filter === 'disappeared') && items.length > 0) {
+            const voices = [...new Set(items.map((i) => i.voiceNumber).filter((v): v is string => !!v))];
+            if (voices.length > 0) {
+                const sibs = await prisma.serviceOrder.findMany({
+                    where: { voiceNumber: { in: voices }, opmcId: { in: [...new Set(items.map((i) => i.opmcId).filter((v): v is string => !!v))] } },
+                    select: { soNum: true, voiceNumber: true, opmcId: true, customerName: true, sltsStatus: true, createdAt: true },
+                });
+                const refOf = (o: { soNum: string | null; opmcId: string | null; voiceNumber: string | null; customerName: string | null; sltsStatus: string; createdAt: Date }) => ({ soNum: o.soNum as string, opmcId: o.opmcId, voiceNumber: o.voiceNumber, customerName: o.customerName, sltsStatus: o.sltsStatus as string, createdAt: o.createdAt });
+                const all = sibs.map(refOf);
+                const disappearedOnly = all.filter((r) => r.sltsStatus === 'DISAPPEARED');
+                for (const item of items) {
+                    if (!item.soNum || !item.voiceNumber) continue;
+                    const me = refOf(item as never);
+                    if (item.sltsStatus === 'DISAPPEARED' || item.portalMissingSince) {
+                        const next = replacingOrderOf(me, all);
+                        if (next) replacedBy.set(item.soNum, { soNum: next.soNum, sltsStatus: next.sltsStatus });
+                    }
+                    const before = replacedOrderOf(me, disappearedOnly);
+                    if (before) replaces.set(item.soNum, before.soNum);
+                }
+            }
+        }
+
         const itemsWithLogs = items.map(item => ({
             ...item,
             hasBridgeLog: item.soNum ? bridgeLogSet.has(item.soNum) : false,
-            materialLines: item._count?.materialUsage ?? 0
+            materialLines: item._count?.materialUsage ?? 0,
+            replacedBy: item.soNum ? replacedBy.get(item.soNum) ?? null : null,
+            replaces: item.soNum ? replaces.get(item.soNum) ?? null : null,
         }));
 
         return {

@@ -410,6 +410,26 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
         }
     };
 
+    // Work done, but the SLT portal keeps listing the order as open (a portal error): close it by hand, with a reason, without contractor or material.
+    const handleClosePortalError = async () => {
+        if (selectedIds.size === 0) return;
+        const reason = window.prompt(`Why are these ${selectedIds.size} order${selectedIds.size === 1 ? '' : 's'} closed? (for example: the work is done but the SLT portal still lists the order as open)`);
+        if (reason === null) return;
+        if (reason.trim().length < 5) { toast.error('Write the reason in a few words.'); return; }
+        try {
+            const res = await fetch('/api/service-orders/close-portal-error', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sodIds: Array.from(selectedIds), reason: reason.trim() }) });
+            const json = await res.json().catch(() => null);
+            if (!res.ok) throw new Error(json?.error?.message || json?.error || 'Could not close the orders');
+            const r = (json?.data ?? json) as { closed: string[]; skipped: Array<{ soNum: string; why: string }> };
+            if (r.closed.length > 0) toast.success(`${r.closed.length} order${r.closed.length === 1 ? '' : 's'} closed (portal error)`);
+            if (r.skipped.length > 0) toast.error(`${r.skipped[0].soNum}: ${r.skipped[0].why}${r.skipped.length > 1 ? ` (and ${r.skipped.length - 1} more not closed)` : ''}`);
+            setSelectedIds(new Set());
+            queryClient.invalidateQueries({ queryKey: ["service-orders"] });
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : 'Could not close the orders');
+        }
+    };
+
     const handleBulkCopy = () => {
         const selected = serviceOrders.filter(o => selectedIds.has(o.id));
         const formattedText = selected.map(order => {
@@ -631,6 +651,9 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
                                     <Button variant="ghost" size="sm" className="h-8 px-3 text-xs font-bold uppercase hover:bg-slate-700/60 text-white rounded-full" onClick={() => handleBulkAction('ASSIGN')}>Assign Team</Button>
                                     <Button variant="ghost" size="sm" className="h-8 px-3 text-xs font-bold uppercase hover:bg-slate-700/60 text-emerald-400 rounded-full" onClick={() => handleBulkAction('COMPLETE')}>Complete</Button>
                                     <Button variant="ghost" size="sm" className="h-8 px-3 text-xs font-bold uppercase hover:bg-slate-700/60 text-blue-400 rounded-full" onClick={handleBulkCopy}>Copy</Button>
+                                    {filterType === 'pending' && (
+                                        <Button variant="ghost" size="sm" className="h-8 px-3 text-xs font-bold uppercase hover:bg-slate-700/60 text-amber-300 rounded-full" title="The work is done but the SLT portal keeps listing these orders as open: close them by hand, with a reason" onClick={handleClosePortalError}>Close - portal error</Button>
+                                    )}
                                     {canCheck && (filterType === 'completed' || filterType === 'install_closed') && (
                                         <Button variant="ghost" size="sm" className="h-8 px-3 text-xs font-bold uppercase hover:bg-slate-700/60 text-teal-300 rounded-full" title="The photos of every selected order were received and checked" onClick={() => { if (window.confirm(`I confirm that the photos of the ${selectedIds.size} selected order${selectedIds.size === 1 ? '' : 's'} were received and checked.`)) { tickPhotos(Array.from(selectedIds), true); setSelectedIds(new Set()); } }}>Photos checked</Button>
                                     )}
