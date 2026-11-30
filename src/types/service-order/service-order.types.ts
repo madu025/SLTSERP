@@ -55,6 +55,8 @@ export interface ServiceOrder {
     directTeam?: string | null;
     completionMode?: 'ONLINE' | 'OFFLINE';
     isOfflineWorkOrder?: boolean;
+    /** Set when an open order is no longer on the SLT worklist (status unchanged). */
+    portalMissingSince?: string | null;
     offlineReference?: string | null;
     isManualEntry?: boolean;
     sodApprovalStage?: string | null;

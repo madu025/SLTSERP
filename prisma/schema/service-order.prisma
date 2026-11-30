@@ -75,6 +75,8 @@ model ServiceOrder {
   isLegacyImport       Boolean                     @default(false)
   isOfflineWorkOrder   Boolean                     @default(false)
   offlineReference     String?
+  /// Set by the portal sweep when an open order is no longer on the SLT worklist; cleared when it is back. A note, not a status.
+  portalMissingSince   DateTime?
   qcStatus             String?                     @default("PENDING_QC")
   qcDefects            Json?
   qcComment            String?
@@ -120,6 +122,7 @@ model ServiceOrder {
   @@index([directTeam])
   @@index([woroTaskName])
   @@index([isOfflineWorkOrder])
+  @@index([portalMissingSince])
   @@index([opmcId, isOfflineWorkOrder])
   @@index([invoiceId])
   @@index([status, sltsStatus, receivedDate])

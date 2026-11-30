@@ -59,7 +59,7 @@ export const SOD_GUIDE: ModuleGuide = {
                 'When the work is done, the order is completed with Confirm Completion: date, team, DP, device serial numbers and the material used.',
                 'Finished orders move to Install Closed SOD or Completed SOD. The three PAT approvals (SLTS, OPMC, HO) are tracked on PAT Status Monitor.',
                 'Finished orders are checked on Completed SOD by the QC Officer or the Area Coordinator of their area, who do the same job and cover for each other: the connection is completed, the material used is entered, the photos were received and checked. Then the order is ready for the Engineer to invoice (Service Orders → Invoicing). At month end the Engineer creates the invoices: one for each contractor, area and month. The contractor then accepts the invoice and the Area Manager approves it (Service Orders → Invoice Approvals).',
-                'An order the customer or SLT cancels is a Return (Return SOD). An order that disappears from the portal is shown on Disappeared SODs.',
+                'An order the customer or SLT cancels is a Return (Return SOD). An open order that the portal no longer lists stays on Pending SOD with an icon; you decide whether to mark it Disappeared, and then it is shown on Disappeared SODs.',
             ],
             tips: [
                 'Pending SOD shows orders that are still open. The finished stages, Return and Disappeared pages each have their own list under Service Orders.',
@@ -99,7 +99,7 @@ export const SOD_GUIDE: ModuleGuide = {
                 'Click the download icon (Export CSV) to export every order that matches your filters, not just the current page.',
             ],
             tips: [
-                'The cards at the top give the picture of the chosen RTOM. Total Pending is the number of waiting orders in the list, without the orders marked Missing (they vanished from the portal and are counted under Missing). Contractors, Appointments and the status counts on the right (Asgd, Prog, Prov, Inst, Ret) count every order of the chosen RTOM, whatever its status. Use the arrow beside the page title to hide the cards.',
+                'The cards at the top give the picture of the chosen RTOM. Total Pending is the number of waiting orders in the list. Not on portal list counts the open orders the portal no longer lists. Contractors, Appointments and the status counts on the right (Asgd, Prog, Prov, Inst, Ret) count every order of the chosen RTOM, whatever its status. Use the arrow beside the page title to hide the cards.',
                 'Which columns appear is decided by an administrator in the table settings.',
             ],
             anchors: [
@@ -125,7 +125,7 @@ export const SOD_GUIDE: ModuleGuide = {
                 'On the Completed SOD page the same button checks the completed orders instead.',
             ],
             tips: [
-                'Orders the portal no longer returns are marked as missing (they count in the "Missing" card). The Disappeared SODs page lists orders whose status is DISAPPEARED.',
+                'Open orders the portal no longer returns keep their status and get a cloud-off icon on Pending SOD (they count in the "Not on portal list" card, and the Not on portal list button shows only them). Check such an order in i-Shamp; if it is gone, set its status to Disappeared. The Disappeared SODs page lists orders whose status is DISAPPEARED.',
                 'An order that arrived through the SLT Bridge browser extension shows a small marker with the tooltip "Synced via SLTS Bridge Chrome Extension Log".',
             ],
             anchors: [

@@ -79,6 +79,8 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
     const [patFilter, setPatFilter] = useState(pageTitle === 'Invoicable Service Orders' ? 'READY' : "ALL");
     const [matFilter, setMatFilter] = useState("ALL");
     const [offlineOnly, setOfflineOnly] = useState(false);
+    // Pending list: only the open orders noted as off the SLT portal list
+    const [missingOnly, setMissingOnly] = useState(false);
     // The check on finished orders: '' = all, 'waiting', 'nocontractor', 'ready'
     const [checkFilter, setCheckFilter] = useState(['waiting', 'nocontractor', 'ready'].includes(urlCheck ?? '') ? (urlCheck as string) : '');
     const [columnFilters, setColumnFilters] = useState<Record<string, string>>({});
@@ -181,7 +183,7 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
     const columnFiltersKey = React.useMemo(() => JSON.stringify(columnFilters), [columnFilters]);
 
     const { data: qData, isLoading: isLoadingOrders, isError, refetch } = useQuery<{ items: ServiceOrder[], summary: { totalSod: number, contractorAssigned: number, appointments: number, statusBreakdown: Record<string, number>, missingCount?: number }, meta?: { total: number, totalPages: number, page: number } }>({
-        queryKey: ["service-orders", selectedRtomId, filterType, selectedMonth, selectedYear, debouncedSearchTerm, statusFilter, patFilter, matFilter, offlineOnly, checkFilter, columnFiltersKey, currentPage, sortConfig],
+        queryKey: ["service-orders", selectedRtomId, filterType, selectedMonth, selectedYear, debouncedSearchTerm, statusFilter, patFilter, matFilter, offlineOnly, missingOnly, checkFilter, columnFiltersKey, currentPage, sortConfig],
         queryFn: async () => {
             if (!selectedRtomId) return { items: [], summary: { totalSod: 0, contractorAssigned: 0, appointments: 0, statusBreakdown: {}, missingCount: 0 } };
             const monthParam = filterType === 'pending' ? '' : `&month=${selectedMonth}`;
@@ -189,7 +191,7 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
             const searchParam = debouncedSearchTerm ? `&search=${encodeURIComponent(debouncedSearchTerm)}` : '';
             const statusParam = statusFilter ? `&statusFilter=${statusFilter}` : '';
             const patParam = patFilter ? `&patFilter=${patFilter}` : '';
-            const matParam = (matFilter ? `&matFilter=${matFilter}` : '') + (offlineOnly ? '&offline=1' : '') + (checkFilter ? `&check=${checkFilter}` : '');
+            const matParam = (matFilter ? `&matFilter=${matFilter}` : '') + (offlineOnly ? '&offline=1' : '') + (missingOnly ? '&missing=1' : '') + (checkFilter ? `&check=${checkFilter}` : '');
             const columnFiltersParam = columnFiltersKey !== '{}' ? `&columnFilters=${encodeURIComponent(columnFiltersKey)}` : '';
 
             const res = await fetch(`/api/service-orders?rtomId=${selectedRtomId}&filter=${filterType}${monthParam}${yearParam}${searchParam}${statusParam}${patParam}${matParam}${columnFiltersParam}&page=${currentPage}&limit=${PAGE_LIMIT}&_t=${Date.now()}`, {
@@ -436,7 +438,7 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
             const searchParam = debouncedSearchTerm ? `&search=${encodeURIComponent(debouncedSearchTerm)}` : '';
             const statusParam = statusFilter ? `&statusFilter=${statusFilter}` : '';
             const patParam = patFilter ? `&patFilter=${patFilter}` : '';
-            const matParam = (matFilter ? `&matFilter=${matFilter}` : '') + (offlineOnly ? '&offline=1' : '');
+            const matParam = (matFilter ? `&matFilter=${matFilter}` : '') + (offlineOnly ? '&offline=1' : '') + (missingOnly ? '&missing=1' : '');
             const res = await fetch(`/api/service-orders?rtomId=${selectedRtomId}&filter=${filterType}${monthParam}${yearParam}${searchParam}${statusParam}${patParam}${matParam}&page=1&limit=10000`, { cache: 'no-store' });
             const json = await res.json();
             const allOrders: ServiceOrder[] = Array.isArray(json?.items) ? json.items : [];
@@ -576,6 +578,13 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
                                      Offline only
                                  </Button>
 
+                                 {/* Open orders the portal sweep no longer finds on the SLT worklist (status unchanged); a person decides whether to mark them Disappeared */}
+                                 {filterType === 'pending' && (
+                                     <Button variant={missingOnly ? 'default' : 'outline'} size="sm" className="h-7 px-2.5 text-xs font-semibold" aria-pressed={missingOnly} title="Show only open orders that are no longer on the SLT portal list" onClick={() => { setMissingOnly(v => !v); setCurrentPage(1); }}>
+                                         Not on portal list
+                                     </Button>
+                                 )}
+
                                  {/* The check that makes a finished order ready for invoicing is done here, on the finished-order lists */}
                                  {(filterType === 'completed' || filterType === 'install_closed') && (
                                      <Select value={checkFilter || 'ALL'} onValueChange={(v) => { setCheckFilter(v === 'ALL' ? '' : v); setCurrentPage(1); }}>
@@ -590,8 +599,8 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
                                  )}
 
                                  {/* Clear Filters */}
-                                 {(statusFilter !== 'DEFAULT' || patFilter !== 'ALL' || matFilter !== 'ALL' || offlineOnly || checkFilter !== '' || Object.keys(columnFilters).length > 0) && (
-                                     <Button variant="ghost" size="sm" className="h-7 px-2 text-muted-foreground hover:text-rose-500" onClick={() => { setStatusFilter(filterType === 'completed' || filterType === 'install_closed' ? 'ALL' : 'DEFAULT'); setPatFilter(pageTitle === 'Invoicable Service Orders' ? 'READY' : 'ALL'); setMatFilter('ALL'); setOfflineOnly(false); setCheckFilter(''); setColumnFilters({}); setCurrentPage(1); }} title="Clear all filters">
+                                 {(statusFilter !== 'DEFAULT' || patFilter !== 'ALL' || matFilter !== 'ALL' || offlineOnly || missingOnly || checkFilter !== '' || Object.keys(columnFilters).length > 0) && (
+                                     <Button variant="ghost" size="sm" className="h-7 px-2 text-muted-foreground hover:text-rose-500" onClick={() => { setStatusFilter(filterType === 'completed' || filterType === 'install_closed' ? 'ALL' : 'DEFAULT'); setPatFilter(pageTitle === 'Invoicable Service Orders' ? 'READY' : 'ALL'); setMatFilter('ALL'); setOfflineOnly(false); setMissingOnly(false); setCheckFilter(''); setColumnFilters({}); setCurrentPage(1); }} title="Clear all filters">
                                          <X className="w-3.5 h-3.5" />
                                      </Button>
                                  )}

@@ -192,8 +192,8 @@ export function SODSummary({ filterType, summary, missingCount }: SODSummaryProp
                             colorClass="bg-blue-500/10 text-blue-600 dark:text-blue-400" 
                         />
                         <SummaryCard 
-                            title="Missing" 
-                            value={missingCount || summary.statusBreakdown?.DISAPPEARED || 0} 
+                            title="Not on portal list" 
+                            value={missingCount || 0} 
                             icon={AlertCircle} 
                             colorClass="bg-rose-500/10 text-rose-600 dark:text-rose-400" 
                         />

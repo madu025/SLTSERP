@@ -58,7 +58,7 @@ export class SODQueryService {
      * Get all service orders with filtering and sorting
      */
     static async getServiceOrders(params: GetServiceOrdersParams) {
-        const { rtomId: opmcId, filter, search, statusFilter, patFilter, matFilter, offlineOnly, check, columnFilters, page = 1, limit = 50, cursor, month, year } = params;
+        const { rtomId: opmcId, filter, search, statusFilter, patFilter, matFilter, offlineOnly, missingOnly, check, columnFilters, page = 1, limit = 50, cursor, month, year } = params;
 
         // Offset-based fallback for backward compatibility
         const skip = cursor ? 1 : (page - 1) * limit;
@@ -226,6 +226,7 @@ export class SODQueryService {
         }
 
         if (offlineOnly) andFilters.push({ isOfflineWorkOrder: true });
+        if (missingOnly) andFilters.push({ portalMissingSince: { not: null } });
 
         // The check on finished orders: what still waits for it, what has no contractor, what is ready
         if (check === 'waiting') {
@@ -245,7 +246,8 @@ export class SODQueryService {
                 andFilters.push({ status: statusFilter as ServiceOrderStatus });
             }
         } else if (statusFilter === 'DEFAULT' && filter === 'pending') {
-            andFilters.push({ status: { in: SOD_PENDING_DEFAULT_STATUSES as unknown as ServiceOrderStatus[] } });
+            // DISAPPEARED is set by a person and lives on the Disappeared page; the Pending list keeps the others
+            andFilters.push({ status: { in: (SOD_PENDING_DEFAULT_STATUSES as unknown as ServiceOrderStatus[]).filter((x) => x !== ServiceOrderStatus.DISAPPEARED) } });
         }
 
         if (patFilter && patFilter !== 'ALL') {
@@ -392,6 +394,7 @@ export class SODQueryService {
                     sodReturnNote: true,
                     isOfflineWorkOrder: true,
                     offlineReference: true,
+                    portalMissingSince: true,
                     directTeam: true,
                     returnReason: true,
                     createdAt: true,
@@ -470,7 +473,10 @@ export class SODQueryService {
                             : params.accessibleOpmcs !== undefined
                                 ? { opmcId: '00000000-0000-0000-0000-000000000000' }
                                 : {}),
-                    sltsStatus: ServiceOrderStatus.DISAPPEARED
+                    ...(filter === 'pending'
+                        // Pending list: the open orders noted as off the portal worklist (their status is unchanged)
+                        ? { portalMissingSince: { not: null }, sltsStatus: { notIn: [...excludedSltsStatuses, ServiceOrderStatus.DISAPPEARED] }, status: { notIn: completionStatuses } }
+                        : { sltsStatus: ServiceOrderStatus.DISAPPEARED })
                 }
             }),
             // "Total Pending" on the Pending SOD page leaves out the orders that vanished from the portal (they are counted

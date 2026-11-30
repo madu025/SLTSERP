@@ -2046,6 +2046,15 @@ export class SODSyncService {
         }
         const disappearedSods = feedTooThinToInfer ? [] : localPendingSods.filter(sod => sod.soNum && !sltSoNumSet.has(sod.soNum));
 
+        // Back on the worklist: drop the "not on the portal list" note
+        if (!feedTooThinToInfer && sltSoNums.length > 0) {
+            const [clearErr] = await safe(prisma.serviceOrder.updateMany({
+                where: { soNum: { in: sltSoNums }, portalMissingSince: { not: null } },
+                data: { portalMissingSince: null },
+            }));
+            if (clearErr) console.error(`[SYNC-MISSING] Could not clear the missing note for ${rtom}:`, clearErr);
+        }
+
         if (disappearedSods.length > 0) {
             console.log(`[SYNC-DISAPPEARED] Found ${disappearedSods.length} disappeared SODs for RTOM: ${rtom}. Fetching external status...`);
             const today = new Date();
@@ -2084,6 +2093,7 @@ export class SODSyncService {
                 externalStatusMap.set(item.SO_NUM, { status: item.CON_STATUS, statusDate: item.CON_STATUS_DATE, rawItem: item });
             });
 
+            const missingNotes: string[] = [];
             for (const disappearedSod of disappearedSods) {
                 const extStatus = externalStatusMap.get(disappearedSod.soNum || '');
                 if (extStatus) {
@@ -2114,6 +2124,8 @@ export class SODSyncService {
                                 ...(nextSltsStatus === 'RETURN' ? { revenueAmount: null, contractorAmount: null } : {}),
                                 // Clear stale "[AUTO-SYNC] Disappeared" comment when recovering from DISAPPEARED
                                 comments: null,
+                                // Found in a portal list again: drop the "not on the portal list" note
+                                portalMissingSince: null,
                             };
 
                             if (rawItemObj) {
@@ -2181,48 +2193,19 @@ export class SODSyncService {
                     // Not found, but one of the lists was not read: unknown, not missing. Try again next pass.
                     continue;
                 } else {
-                    // Disappeared and not found anywhere in completed or rejected -> mark as DISAPPEARED
-                    console.log(`[SYNC-DISAPPEARED] SOD ${disappearedSod.soNum} not found in completed/rejected lists. Marking as DISAPPEARED.`);
-                    const [disError] = await safe(prisma.$transaction(async (tx) => {
-                        await applySodStatus({
-                            sodId: disappearedSod.id,
-                            soNum: disappearedSod.soNum ?? disappearedSod.id,
-                            opmcId,
-                            next: {
-                                sltsStatus: 'DISAPPEARED',
-                                status: 'DISAPPEARED',
-                                // Clear stale completion data - DISAPPEARED means connection never completed
-                                completedDate: null,
-                                returnReason: 'Missing from portal / Awaiting PROV_CLOSED processing',
-                            },
-                            anchor: new Date(),
-                            actor: 'PORTAL_SWEEP',
-                            reason: 'DISAPPEARED_MARK',
-                            tx,
-                        });
-
-                        // Material rollback for DISAPPEARED: give the material back and reverse GL BEFORE the contractor is cleared.
-                        // The rollback returns stock to the order's contractor; with the contractor already cleared it went to the store.
-                        await SODMaterialService.rollbackMaterialUsage(tx, disappearedSod.id, 'PORTAL_SWEEP');
-                        await LedgerService.rollbackSodTransaction(tx, disappearedSod.id);
-                        await tx.serviceOrder.update({
-                            where: { id: disappearedSod.id },
-                            data: {
-                                revenueAmount: null,
-                                contractorAmount: null,
-                                contractorId: null,
-                                teamId: null,
-                                // No auto-sync comments - preserve real user comments
-                            },
-                            select: { id: true }
-                        });
-                    }));
-                    if (disError) {
-                        console.error(`[SYNC-DISAPPEARED] Failed to process disappeared SOD ${disappearedSod.soNum}:`, disError);
-                    } else {
-                        updated++;
-                    }
+                    // Off the worklist and not in the completed, rejected or returned lists: SLT's real status is unknown from the
+                    // feeds. The order keeps its status, contractor and material; it only carries a note (portalMissingSince) that
+                    // the Pending list shows with an icon. DISAPPEARED is now set by a person, on the Pending list.
+                    missingNotes.push(disappearedSod.id);
                 }
+            }
+            if (missingNotes.length > 0) {
+                const [noteErr, noted] = await safe(prisma.serviceOrder.updateMany({
+                    where: { id: { in: missingNotes }, portalMissingSince: null },
+                    data: { portalMissingSince: new Date() },
+                }));
+                if (noteErr) console.error(`[SYNC-MISSING] Could not note the orders missing from the ${rtom} worklist:`, noteErr);
+                else if (noted?.count) console.log(`[SYNC-MISSING] ${noted.count} order(s) newly noted as off the ${rtom} portal worklist (status unchanged).`);
             }
         }
 

@@ -3,7 +3,7 @@
 import React, { useState, useMemo, useSyncExternalStore } from "react";
 import { ServiceOrder } from "@/types/service-order";
 import { Contractor } from "@/types/service-order/order-action.types";
-import { Info, MessageSquare, CheckCircle2, Loader2, Check, Calendar, ChevronDown, WifiOff, Zap } from "lucide-react";
+import { Info, MessageSquare, CheckCircle2, Loader2, Check, Calendar, ChevronDown, CloudOff, WifiOff, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -159,6 +159,9 @@ export function SODSheetTable(props: SODSheetTableProps) {
     // Install Closed shows only the field work (material, photos); the contractor and PAT checks, the invoice stage and the revenue
     // belong to Completed SOD (owner, 28 Nov 2026). Install Closed has no Status column: every row there is INSTALL_CLOSED.
     const sheet = filterType === "install_closed" || filterType === "completed";
+    // Pending SOD uses the same spreadsheet look (one line per order, compact rows) with its own columns and no invoicing checks
+    const pendingSheet = filterType === "pending";
+    const oneLine = sheet || pendingSheet;
     const billingView = filterType === "completed";
     const sheetChecks = billingView ? INVOICE_CHECK_COLUMNS : INVOICE_CHECK_COLUMNS.filter((c) => c.key === "material" || c.key === "photos");
     const showStatusCol = filterType !== "install_closed";
@@ -564,9 +567,11 @@ export function SODSheetTable(props: SODSheetTableProps) {
 
     return (
         <div className="w-full h-full overflow-auto border-t border-border/20 custom-scrollbar">
-            {sheet && (
+            {oneLine && (
                 <div className="sticky left-0 z-30 flex flex-wrap items-center gap-2 border-b border-border/30 bg-card px-2 py-1 text-[11px] text-slate-800 dark:text-slate-200">
-                    {openChecks.length > 0 ? (
+                    {pendingSheet ? (
+                        <span className="text-slate-700 dark:text-slate-300">Click a heading to sort. Type under a heading to filter the loaded orders.</span>
+                    ) : openChecks.length > 0 ? (
                         <>
                             <span className="font-semibold">
                                 Showing {filteredAndSortedOrders.length} of {orders.length} loaded orders still missing: {sheetChecks.filter((c) => openChecks.includes(c.key)).map((c) => c.title.toLowerCase()).join(", ")}
@@ -587,7 +592,7 @@ export function SODSheetTable(props: SODSheetTableProps) {
                     </div>
                 </div>
             )}
-            <table className={`min-w-[1100px] w-full border-collapse text-left table-fixed ${sheet ? `sod-sheet ${comfortable ? "" : "sod-sheet-compact"}` : ""}`}>
+            <table className={`min-w-[1100px] w-full border-collapse text-left table-fixed ${oneLine ? `sod-sheet ${comfortable ? "" : "sod-sheet-compact"}` : ""}`}>
                 <thead className="bg-muted/80 border-b border-border/40 sticky top-0 z-40 backdrop-blur-md">
                     <tr className="text-muted-foreground font-black uppercase tracking-tight text-[9px]">
                         <th className="w-[36px] px-1 py-1.5 border-r border-border/20 text-center md:sticky md:left-0 bg-muted/90 z-50">
@@ -893,8 +898,26 @@ export function SODSheetTable(props: SODSheetTableProps) {
                         ) : (
                             // PENDING (Dispatcher Grid)
                             <>
+                                {pendingSheet && (
+                                <th className="w-[92px] min-w-[92px] px-2 py-1.5 border-r border-border/20" title="Days since the order was received">
+                                    <div className="flex flex-col gap-1">
+                                        <div className="flex items-center justify-between cursor-pointer hover:text-foreground transition-colors" onClick={() => onSort("receivedDate")}>
+                                            <span>Waiting</span>
+                                            {sortConfig?.key === "receivedDate" && (sortConfig.direction === "asc" ? "▲" : "▼")}
+                                        </div>
+                                        <input
+                                            type="text"
+                                            placeholder="DD/MM/YYYY"
+                                            value={columnFilters.receivedDate || ""}
+                                            onChange={(e) => setColumnFilters(prev => ({ ...prev, receivedDate: e.target.value }))}
+                                            onClick={(e) => e.stopPropagation()}
+                                            className="h-5 px-1 py-0.5 text-[8.5px] w-full bg-background border border-border/40 rounded focus:border-primary focus:outline-none placeholder:opacity-50 font-mono font-normal text-foreground"
+                                        />
+                                    </div>
+                                </th>
+                                )}
                                 {isColumnVisible('customerName') && (
-                                <th className="w-[170px] min-w-[170px] px-2 py-1.5 border-r border-border/20">
+                                <th className={`${pendingSheet ? "w-[210px] min-w-[210px]" : "w-[170px] min-w-[170px]"} px-2 py-1.5 border-r border-border/20`}>
                                     <div className="flex flex-col gap-1">
                                         <div className="flex items-center justify-between cursor-pointer hover:text-foreground transition-colors" onClick={() => onSort("customerName")}>
                                             <span>Customer Details</span>
@@ -912,7 +935,7 @@ export function SODSheetTable(props: SODSheetTableProps) {
                                 </th>
                                 )}
                                 {isColumnVisible('voiceNumber') && (
-                                <th className="w-[95px] min-w-[95px] px-2 py-1.5 border-r border-border/20">
+                                <th className={`${pendingSheet ? "w-[115px] min-w-[115px]" : "w-[95px] min-w-[95px]"} px-2 py-1.5 border-r border-border/20`}>
                                     <div className="flex flex-col gap-1">
                                         <div className="flex items-center justify-between cursor-pointer hover:text-foreground transition-colors" onClick={() => onSort("voiceNumber")}>
                                             <span>Voice</span>
@@ -923,6 +946,24 @@ export function SODSheetTable(props: SODSheetTableProps) {
                                             placeholder="Filter..."
                                             value={columnFilters.voiceNumber || ""}
                                             onChange={(e) => setColumnFilters(prev => ({ ...prev, voiceNumber: e.target.value }))}
+                                            onClick={(e) => e.stopPropagation()}
+                                            className="h-5 px-1 py-0.5 text-[8.5px] w-full bg-background border border-border/40 rounded focus:border-primary focus:outline-none placeholder:opacity-50 font-mono font-normal text-foreground"
+                                        />
+                                    </div>
+                                </th>
+                                )}
+                                {pendingSheet && isColumnVisible('voiceNumber') && (
+                                <th className="w-[136px] min-w-[136px] px-2 py-1.5 border-r border-border/20 normal-case" title="Order type as the SLT portal gives it">
+                                    <div className="flex flex-col gap-1">
+                                        <div className="flex items-center justify-between cursor-pointer hover:text-foreground transition-colors" onClick={() => onSort("orderType")}>
+                                            <span>Order type</span>
+                                            {sortConfig?.key === "orderType" && (sortConfig.direction === "asc" ? "▲" : "▼")}
+                                        </div>
+                                        <input
+                                            type="text"
+                                            placeholder="Filter..."
+                                            value={columnFilters.orderType || ""}
+                                            onChange={(e) => setColumnFilters(prev => ({ ...prev, orderType: e.target.value }))}
                                             onClick={(e) => e.stopPropagation()}
                                             className="h-5 px-1 py-0.5 text-[8.5px] w-full bg-background border border-border/40 rounded focus:border-primary focus:outline-none placeholder:opacity-50 font-mono font-normal text-foreground"
                                         />
@@ -1039,15 +1080,15 @@ export function SODSheetTable(props: SODSheetTableProps) {
                     {filteredAndSortedOrders.length > 0 ? (
                         filteredAndSortedOrders.map((order, index) => {
                             const sla = (filterType === "pending" || filterType === "disappeared") ? getSlaAgingBadge(order.receivedDate) : null;
-                            const rowBg = sla?.rowClassName || '';
-                            const stickyBg = sla?.rowClassName ? 'bg-inherit' : 'bg-card';
+                            const rowBg = pendingSheet ? '' : (sla?.rowClassName || '');
+                            const stickyBg = rowBg ? 'bg-inherit' : 'bg-card';
                             
                             return (
                             <tr
                                 key={order.id}
                                 className={`hover:bg-primary/[0.05] dark:hover:bg-primary/[0.08] border-b border-border/10 transition-colors ${
                                     selectedIds.has(order.id) ? "bg-primary/10" : ""
-                                } ${rowBg} ${sheet ? `whitespace-nowrap ${comfortable ? "h-10" : "h-7"}` : ""}`}
+                                } ${rowBg} ${oneLine ? `whitespace-nowrap ${comfortable ? "h-10" : "h-7"}` : ""}`}
                             >
                                 {/* Checkbox */}
                                 <td className={`px-1 text-center border-r border-border/15 md:sticky md:left-0 z-20 ${stickyBg}`}>
@@ -1055,27 +1096,30 @@ export function SODSheetTable(props: SODSheetTableProps) {
                                 </td>
                                 {/* SO Number (Read-only, clickable details) */}
                                 <td className={`px-2 font-mono font-bold text-[10px] border-r border-border/15 md:sticky md:left-[36px] z-20 ${stickyBg}`}>
-                                    <div className={sheet ? "flex items-center gap-1 min-w-0" : "flex flex-col gap-0.5 py-0.5 min-w-0"}>
+                                    <div className={oneLine ? "flex items-center gap-1 min-w-0" : "flex flex-col gap-0.5 py-0.5 min-w-0"}>
                                         <button
                                             type="button"
-                                            className={`${sheet ? "min-w-0 flex-1" : "w-full"} text-foreground hover:text-primary transition-colors text-left truncate font-bold`}
+                                            className={`${oneLine ? "min-w-0 flex-1" : "w-full"} text-foreground hover:text-primary transition-colors text-left truncate font-bold`}
                                             onClick={() => onOpenModal(order, "detail")}
-                                            title={sheet
+                                            title={pendingSheet
+                                                ? `${order.soNum}: view details${order.receivedDate ? `
+Received ${fmtColomboDate(order.receivedDate)}` : ""}`
+                                                : sheet
                                                 ? `${order.soNum}: view details${order.receivedDate ? `\nReceived ${fmtColomboDate(order.receivedDate)}` : ""}${order.receivedDate && order.completedDate ? `, closed in ${Math.max(0, Math.floor((new Date(order.completedDate).getTime() - new Date(order.receivedDate).getTime()) / 86_400_000))} days` : ""}`
                                                 : `${order.soNum} — View Details`}
                                         >
                                             {order.soNum}
                                         </button>
                                         {/* Badges/dates live on the second line so the OFFLINE tag can never squeeze the SO number out of view */}
-                                        <div className={`flex items-center gap-1.5 font-sans min-w-0 ${sheet ? "shrink-0" : "flex-wrap"}`}>
+                                        <div className={`flex items-center gap-1.5 font-sans min-w-0 ${oneLine ? "shrink-0" : "flex-wrap"}`}>
                                             {(order.isOfflineWorkOrder || order.completionMode?.toUpperCase() === 'OFFLINE' || order.status?.toUpperCase() === 'OFFLINE' || String(order.completionMode).toUpperCase().includes('OFFLINE')) && (
                                                 <span
-                                                    className={`${sheet ? "p-0.5" : "px-1.5 py-0.5"} text-[8px] font-black uppercase rounded-md bg-rose-600 text-white shadow-xs shrink-0 inline-flex items-center gap-1 cursor-help`}
+                                                    className={`${oneLine ? "p-0.5" : "px-1.5 py-0.5"} text-[8px] font-black uppercase rounded-md bg-rose-600 text-white shadow-xs shrink-0 inline-flex items-center gap-1 cursor-help`}
                                                     title={`Offline Work Order Connection (${order.offlineReference || 'Contractor Entry'})`}
                                                     aria-label="Offline work order"
                                                 >
                                                     <WifiOff className="w-2.5 h-2.5 text-white" />
-                                                    {!sheet && "OFFLINE"}
+                                                    {!oneLine && "OFFLINE"}
                                                 </span>
                                             )}
                                             {/* Install Closed and Completed sheets show "No contractor" in the Contractor cell */}
@@ -1095,6 +1139,19 @@ export function SODSheetTable(props: SODSheetTableProps) {
                                                     <Zap className="w-2.5 h-2.5 text-indigo-500 animate-pulse" />
                                                 </span>
                                             )}
+                                            {pendingSheet && order.portalMissingSince && (() => {
+                                                const since = new Date(order.portalMissingSince);
+                                                const days = slCalendarDaysBetween(since, new Date());
+                                                return (
+                                                    <span
+                                                        className="p-0.5 rounded-md border border-slate-500 bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-100 shrink-0 inline-flex items-center justify-center cursor-help"
+                                                        title={`Not on the SLT portal list since ${fmtColomboDate(since)} (${days} day${days === 1 ? "" : "s"}). The status is unchanged. Check the order in i-Shamp; if it is gone, set its status to Disappeared.`}
+                                                        aria-label="Not on the SLT portal list"
+                                                    >
+                                                        <CloudOff className="w-3 h-3" />
+                                                    </span>
+                                                );
+                                            })()}
                                             {(() => {
                                                 const prevRet = getPreviousReturnDetails(order.comments);
                                                 if (!prevRet.isReassigned) return null;
@@ -1104,13 +1161,13 @@ export function SODSheetTable(props: SODSheetTableProps) {
                                                         title={prevRet.tooltip}
                                                         aria-label="Re-assigned"
                                                     >
-                                                        {sheet ? "RA" : "RE-ASSIGNED"}
+                                                        {oneLine ? "RA" : "RE-ASSIGNED"}
                                                     </span>
                                                 );
                                             })()}
                                          {/* Received Date Subtext & Dynamic KPI Aging/Turnaround Indicator */}
                                          {(() => {
-                                             if (sheet) return null; // the sheet keeps one line: the received date and days are in the SO number's tooltip
+                                             if (oneLine) return null; // the sheet keeps one line: the received date is in the SO number's tooltip (Pending SOD has its own Waiting column)
                                              const effectiveDate = order.receivedDate ? new Date(order.receivedDate) : (order.statusDate ? new Date(order.statusDate) : (order.createdAt ? new Date(order.createdAt) : null));
                                              if (!effectiveDate || isNaN(effectiveDate.getTime())) return null;
 
@@ -1119,14 +1176,6 @@ export function SODSheetTable(props: SODSheetTableProps) {
                                                      <span className="text-[8.5px] font-medium text-muted-foreground font-mono" title="SO Issue / Received Date">
                                                          {fmtColomboDate(effectiveDate)}
                                                      </span>
-                                                     {filterType === 'pending' && (() => {
-                                                         const sla = getSlaAgingBadge(effectiveDate);
-                                                         return (
-                                                             <span className={`px-1 py-0.1 text-[7.5px] font-extrabold uppercase rounded border ${sla.className}`} title={`Received ${sla.days} days ago`}>
-                                                                 {sla.text}
-                                                             </span>
-                                                         );
-                                                     })()}
                                                  </div>
                                              );
                                          })()}
@@ -1298,22 +1347,41 @@ export function SODSheetTable(props: SODSheetTableProps) {
                                 {/* PENDING / DISPATCH VIEW */}
                                 {(filterType === "pending" || filterType === "disappeared") && (
                                     <>
-                                        {isColumnVisible('customerName') && (
+                                        {pendingSheet && (() => {
+                                            const waited = order.receivedDate ?? order.statusDate ?? order.createdAt ?? null;
+                                            const waitedSla = getSlaAgingBadge(waited);
+                                            return (
+                                                <td className="px-2 border-r border-border/15 text-[10px]" title={waited ? `Received ${fmtColomboDate(waited)}` : "No received date"}>
+                                                    <span className="font-mono text-foreground">{waited ? fmtColomboDate(waited).slice(0, 5) : "-"}</span>
+                                                    <span className={`ml-1.5 font-black ${waitedSla.className.replace("animate-pulse", "")}`}>{waited ? waitedSla.text.replace(" OVERDUE", "+") : ""}</span>
+                                                </td>
+                                            );
+                                        })()}
+                                        {isColumnVisible('customerName') && (pendingSheet ? (
+                                        <td className="px-2 border-r border-border/15 text-[10px] text-foreground font-bold truncate" title={`${order.customerName || "-"}${order.address ? `\n${order.address}` : ""}`}>
+                                            {order.customerName || "-"}
+                                        </td>
+                                        ) : (
                                         <td className="px-2 border-r border-border/15 py-1 text-[10px] text-foreground" title={`${order.customerName || ""} - ${order.address || ""}`}>
                                             <div className="max-w-[175px] flex flex-col gap-0.5">
                                                 <span className="font-bold truncate leading-tight">{order.customerName || "-"}</span>
                                                 {order.address && <span className="text-muted-foreground font-normal truncate leading-tight">{order.address}</span>}
                                             </div>
                                         </td>
-                                        )}
-                                        {isColumnVisible('voiceNumber') && (
+                                        ))}
+                                        {isColumnVisible('voiceNumber') && (pendingSheet ? (
+                                        <>
+                                            <td className="px-2 border-r border-border/15 text-[10px] font-mono font-medium text-foreground truncate">{order.voiceNumber || "-"}</td>
+                                            <td className="px-1.5 border-r border-border/15 text-[10px] font-medium uppercase text-slate-800 dark:text-slate-200 truncate" title={order.orderType || undefined}>{order.orderType || "-"}</td>
+                                        </>
+                                        ) : (
                                         <td className="px-2 border-r border-border/15 py-1 text-[10px] font-medium text-foreground truncate" title={`${order.voiceNumber || ""} - ${order.orderType || ""}`}>
                                             <div className="flex flex-col gap-0.5">
                                                 <span>{order.voiceNumber || "-"}</span>
                                                 {order.orderType && <span className="text-[8.5px] text-muted-foreground font-semibold uppercase">{order.orderType}</span>}
                                             </div>
                                         </td>
-                                        )}
+                                        ))}
                                         {isColumnVisible('dp') && (
                                         <td className="px-2 border-r border-border/15 py-1 text-[10px] font-mono text-foreground truncate max-w-[120px]" title={order.dp || ""}>
                                             {order.dp || "-"}
@@ -1366,7 +1434,7 @@ export function SODSheetTable(props: SODSheetTableProps) {
                                         )}
                                         {isColumnVisible('scheduledDate') && (
                                         <td className="relative border-r border-border/15 p-0 w-[105px] min-w-[105px]">
-                                            <div className="relative w-full min-h-[32px] flex items-center justify-center px-1 py-0.5">
+                                            <div className={`relative w-full ${pendingSheet ? "" : "min-h-[32px]"} flex items-center justify-center px-1 py-0.5`}>
                                                 <input
                                                     type="date"
                                                     value={order.scheduledDate ? new Date(order.scheduledDate).toISOString().split("T")[0] : ""}
@@ -1374,7 +1442,7 @@ export function SODSheetTable(props: SODSheetTableProps) {
                                                     className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
                                                     title={order.scheduledTime ? `Appointment: ${new Date(order.scheduledDate!).toLocaleDateString('en-GB')} at ${order.scheduledTime}` : "Click to set appointment date"}
                                                 />
-                                                <div className={`text-[9.5px] font-mono font-bold px-1 py-0.5 rounded transition-colors text-center flex flex-col items-center leading-tight w-full ${
+                                                <div className={`text-[9.5px] font-mono font-bold px-1 py-0.5 rounded transition-colors text-center flex ${pendingSheet ? "flex-row gap-1 whitespace-nowrap" : "flex-col"} items-center leading-tight w-full ${
                                                     order.scheduledDate 
                                                         ? "text-indigo-600 dark:text-indigo-400 bg-indigo-500/15 border border-indigo-500/30" 
                                                         : "text-muted-foreground/40 font-normal hover:text-foreground"
