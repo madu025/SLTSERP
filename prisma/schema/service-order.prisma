@@ -81,6 +81,9 @@ model ServiceOrder {
   /// (e.g. "RETURN_CLOSED · SLTS · 12/01/2026 04:47:06 PM"), and when it was read.
   portalSearchStatus   String?
   portalSearchAt       DateTime?
+  /// When SLT completed the order in the portal (first CON_STATUS COMPLETED seen by the completed sync). The ERP status
+  /// stays INSTALL_CLOSED; the daily report counts its Completed column by this date.
+  portalCompletedAt    DateTime?
   qcStatus             String?                     @default("PENDING_QC")
   qcDefects            Json?
   qcComment            String?
@@ -127,6 +130,7 @@ model ServiceOrder {
   @@index([woroTaskName])
   @@index([isOfflineWorkOrder])
   @@index([portalMissingSince])
+  @@index([portalCompletedAt])
   @@index([opmcId, isOfflineWorkOrder])
   @@index([invoiceId])
   @@index([status, sltsStatus, receivedDate])

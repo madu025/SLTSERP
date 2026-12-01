@@ -854,6 +854,7 @@ export class ReportService {
       statusDate: true,
       receivedDate: true,
       completedDate: true,
+      portalCompletedAt: true,
       opmcPatStatus: true,
       hoPatStatus: true,
       sltsPatStatus: true,
@@ -891,7 +892,8 @@ export class ReportService {
             { createdAt: { gte: startDate, lte: endDate } },
             { completedDate: { gte: startDate, lte: endDate } },
             { statusDate: { gte: startDate, lte: endDate } },
-            { receivedDate: { gte: startDate, lte: endDate } }
+            { receivedDate: { gte: startDate, lte: endDate } },
+            { portalCompletedAt: { gte: startDate, lte: endDate } }
           ]
         },
         select: serviceOrderSelect
@@ -999,10 +1001,14 @@ export class ReportService {
           received.total++;
         }
 
-        if (activity.completedToday) {
-          // Same categorizeSodOrder rule as the family split — the views cannot drift.
+        // Completed Orders: SLT completed the order in the portal today. The ERP keeps INSTALL_CLOSED, so counting the ERP status
+        // left the column near 0 (1 Dec 2026: report 10, portal 350). Same categorizeSodOrder rule as the family split.
+        if (activity.portalCompletedToday) {
           completed[bucket]++;
           completed.total++;
+        }
+
+        if (activity.completedToday) {
           // Material is charged to the day the work was finished, so only completions consume.
           completedSods.push(order);
         }

@@ -34,6 +34,8 @@ export interface SodDayActivitySource {
   receivedDate: Date | null;
   statusDate: Date | null;
   completedDate: Date | null;
+  /** When SLT completed the order in the portal (CON_STATUS COMPLETED); the ERP status may stay INSTALL_CLOSED. */
+  portalCompletedAt?: Date | null;
   wiredOnly: boolean | null;
   opmcPatStatus?: string | null;
   hoPatStatus?: string | null;
@@ -46,6 +48,8 @@ export interface SodDayActivitySource {
 }
 
 export interface SodDayActivity {
+  /** SLT completed the order in the portal on this day (portalCompletedAt): the Completed Orders column. */
+  portalCompletedToday: boolean;
   /** SOD landed in the RTOM's queue on this day (canonical receivedDate, else createdAt). */
   receivedToday: boolean;
   /** Still an open job by status (ignores dates) - used for "team worked today". */
@@ -232,6 +236,7 @@ export function classifySodDayActivity(order: SodDayActivitySource, window: SodD
     order.sltsPatStatus === 'REJECTED';
 
   return {
+    portalCompletedToday: inWindow(order.portalCompletedAt ?? null, window),
     receivedToday,
     pendingNow,
     morningCarryForward,

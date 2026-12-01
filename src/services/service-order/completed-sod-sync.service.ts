@@ -1,4 +1,5 @@
 import { patFieldsFromCompletedFeed } from '@/lib/sod-pat-from-feed';
+import { portalCompletedAtFromRow } from '@/lib/sod-portal-completed';
 import { prisma } from '@/lib/prisma';
 import { Prisma } from '@prisma/client';
 import { sltApiService } from '@/services/slt/slt-api.service';
@@ -98,11 +99,11 @@ export class CompletedSODSyncService {
                     const allSoNums = uniqueResults.map(r => r.SO_NUM);
                     const localSODsBatch = allSoNums.length > 0 ? await prisma.serviceOrder.findMany({
                         where: { soNum: { in: allSoNums } },
-                        select: { id: true, soNum: true, opmcId: true, sltsStatus: true, status: true, completedDate: true, customerName: true, ontSerialNumber: true, receivedDate: true, statusDate: true, orderType: true, package: true, serviceType: true, lea: true, woroTaskName: true, woroSeit: true, ftthInstSeit: true, ftthWifi: true, iptv: true, dropWireDistance: true, revenueAmount: true, contractorAmount: true, opmcPatStatus: true, opmcPatDate: true, sltsPatStatus: true, hoPatStatus: true }
+                        select: { id: true, soNum: true, opmcId: true, sltsStatus: true, status: true, completedDate: true, customerName: true, ontSerialNumber: true, receivedDate: true, statusDate: true, orderType: true, package: true, serviceType: true, lea: true, woroTaskName: true, woroSeit: true, ftthInstSeit: true, ftthWifi: true, iptv: true, dropWireDistance: true, revenueAmount: true, contractorAmount: true, opmcPatStatus: true, opmcPatDate: true, sltsPatStatus: true, hoPatStatus: true, portalCompletedAt: true }
                     }) : [];
 
                     // Group local service orders by soNum in-memory
-                    type LocalSodRow = { id: string, soNum: string | null, opmcId: string, sltsStatus: string, status: string, completedDate: Date | null, customerName: string | null, ontSerialNumber: string | null, receivedDate: Date | null, statusDate: Date | null, orderType: string | null, package: string | null, serviceType: string | null, lea: string | null, woroTaskName: string | null, woroSeit: string | null, ftthInstSeit: string | null, ftthWifi: string | null, iptv: string | null, dropWireDistance: unknown, revenueAmount: unknown, contractorAmount: unknown, opmcPatStatus: string | null, opmcPatDate: Date | null, sltsPatStatus: string | null, hoPatStatus: string | null };
+                    type LocalSodRow = { id: string, soNum: string | null, opmcId: string, sltsStatus: string, status: string, completedDate: Date | null, customerName: string | null, ontSerialNumber: string | null, receivedDate: Date | null, statusDate: Date | null, orderType: string | null, package: string | null, serviceType: string | null, lea: string | null, woroTaskName: string | null, woroSeit: string | null, ftthInstSeit: string | null, ftthWifi: string | null, iptv: string | null, dropWireDistance: unknown, revenueAmount: unknown, contractorAmount: unknown, opmcPatStatus: string | null, opmcPatDate: Date | null, sltsPatStatus: string | null, hoPatStatus: string | null, portalCompletedAt: Date | null };
                     const localSODsMap = new Map<string, LocalSodRow[]>();
                     localSODsBatch.forEach(sod => {
                         const key = sod.soNum;
@@ -309,6 +310,14 @@ export class CompletedSODSyncService {
                                         enrichedCount++;
                                     }
 
+                                    // When SLT completed the order in the portal. The ERP keeps INSTALL_CLOSED, so this date is the only record of the
+                                    // portal completion; the daily report's Completed column counts by it (1 Dec 2026: report 10, portal 350).
+                                    // Only a COMPLETED row carries that date: a later PAT row restates CON_STATUS_DATE as the PAT date.
+                                    const portalCompletedAt = portalCompletedAtFromRow(sltData.CON_STATUS, sltData.CON_STATUS_DATE);
+                                    if (portalCompletedAt && !localSOD.portalCompletedAt) {
+                                        await prisma.serviceOrder.update({ where: { id: localSOD.id }, data: { portalCompletedAt }, select: { id: true } });
+                                    }
+
                                     // PAT moves on in the portal while an order keeps its (terminal) status here: PAT_OPMC_PASSED passes the OPMC PAT, and
                                     // COMPLETED / PAT_CORRECTED after a rejection means it was corrected. Without this an order already INSTALL_CLOSED kept
                                     // "PAT rejected" for good (voice 0112142618 and 0112537917, 30 Nov 2026).
@@ -429,6 +438,7 @@ export class CompletedSODSyncService {
                                     receivedDate: receiptDate,
                                     statusDate: completedDate,
                                     completedDate: isCompletionStatus ? completedDate : null,
+                                    portalCompletedAt: portalCompletedAtFromRow(sltData.CON_STATUS, sltData.CON_STATUS_DATE),
 
                                     // Other
                                     comments: 'Auto-created from Missing History Sync',
