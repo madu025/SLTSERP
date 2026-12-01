@@ -223,6 +223,14 @@ export class ServiceOrderDashboardService {
             ]
         };
 
+        // Open = what the Pending SOD list shows: not finished, returned or disappeared at the portal, and an open work status
+        // (pending, in progress, assigned, prov closed). Counting only the portal status INPROGRESS left out the assigned and
+        // prov-closed orders: "Open orders older than 48 hours" said 900 against 1174.
+        const openWhere: Prisma.ServiceOrderWhereInput = {
+            sltsStatus: { notIn: ['COMPLETED', 'INSTALL_CLOSED', 'RETURN', 'DISAPPEARED'] },
+            status: { in: ['PENDING', 'INPROGRESS', 'ASSIGNED', 'PROV_CLOSED'] },
+        };
+
         // Current month: received in current month
         const monthlyWhere: Prisma.ServiceOrderWhereInput = {
             ...whereClause,
@@ -306,7 +314,7 @@ export class ServiceOrderDashboardService {
             Promise.all([
                 prisma.serviceOrder.count({ where: { ...monthlyWhere } }),
                 prisma.serviceOrder.count({ where: { ...whereClause, ...financialCompletionWhere, completedDate: { gte: firstDayOfMonth, lte: lastDayOfMonth } } }),
-                prisma.serviceOrder.count({ where: { ...whereClause, sltsStatus: 'INPROGRESS', receivedDate: { gte: firstDayOfMonth, lte: lastDayOfMonth } } }),
+                prisma.serviceOrder.count({ where: { ...whereClause, ...openWhere, receivedDate: { gte: firstDayOfMonth, lte: lastDayOfMonth } } }),
                 prisma.serviceOrder.count({ where: { ...whereClause, sltsStatus: 'RETURN', statusDate: { gte: firstDayOfMonth, lte: lastDayOfMonth } } }),
             ]).then(([total, completed, pending, returned]) => [
                 { sltsStatus: 'TOTAL', _count: { _all: total } },
@@ -322,14 +330,14 @@ export class ServiceOrderDashboardService {
                 prisma.serviceOrder.groupBy({ by: ['contractorId'], where: { ...baseWhere, ...financialCompletionWhere, contractorId: { not: null } }, _count: { _all: true } }),
             ]) : Promise.resolve([[], []]),
             prisma.serviceOrder.count({
-                where: { ...whereClause, sltsStatus: 'INPROGRESS', receivedDate: { lt: firstDayOfYear } }
+                where: { ...whereClause, ...openWhere, receivedDate: { lt: firstDayOfYear } }
             }),
             Promise.all([
-                prisma.serviceOrder.count({ where: { ...whereClause, sltsStatus: 'INPROGRESS', receivedDate: { gte: subDays(now, 3) } } }),
-                prisma.serviceOrder.count({ where: { ...whereClause, sltsStatus: 'INPROGRESS', receivedDate: { lt: subDays(now, 3), gte: subDays(now, 5) } } }),
-                prisma.serviceOrder.count({ where: { ...whereClause, sltsStatus: 'INPROGRESS', receivedDate: { lt: subDays(now, 5), gte: subDays(now, 7) } } }),
-                prisma.serviceOrder.count({ where: { ...whereClause, sltsStatus: 'INPROGRESS', receivedDate: { lt: subDays(now, 7), gte: subDays(now, 10) } } }),
-                prisma.serviceOrder.count({ where: { ...whereClause, sltsStatus: 'INPROGRESS', receivedDate: { lt: subDays(now, 10) } } }),
+                prisma.serviceOrder.count({ where: { ...whereClause, ...openWhere, receivedDate: { gte: subDays(now, 3) } } }),
+                prisma.serviceOrder.count({ where: { ...whereClause, ...openWhere, receivedDate: { lt: subDays(now, 3), gte: subDays(now, 5) } } }),
+                prisma.serviceOrder.count({ where: { ...whereClause, ...openWhere, receivedDate: { lt: subDays(now, 5), gte: subDays(now, 7) } } }),
+                prisma.serviceOrder.count({ where: { ...whereClause, ...openWhere, receivedDate: { lt: subDays(now, 7), gte: subDays(now, 10) } } }),
+                prisma.serviceOrder.count({ where: { ...whereClause, ...openWhere, receivedDate: { lt: subDays(now, 10) } } }),
             ]),
             prisma.sLTPATStatus.groupBy({
                 by: ['rtom', 'status', 'source'],
@@ -372,7 +380,7 @@ export class ServiceOrderDashboardService {
                 }
             }) : Promise.resolve(null),
             prisma.serviceOrder.count({
-                where: { ...whereClause, sltsStatus: 'INPROGRESS', receivedDate: { lt: subDays(now, 2) } }
+                where: { ...whereClause, ...openWhere, receivedDate: { lt: subDays(now, 2) } }
             }),
             // Regional isolation: invoices are scoped by rtomArea. Cancelled and rejected invoices are not billing,
             // and the amount is the same field the Finance tab uses, so both tabs agree.
@@ -386,7 +394,7 @@ export class ServiceOrderDashboardService {
             // Orders that are rejected right now (the banner used to count every rejection event of the year, corrected ones included).
             prisma.serviceOrder.count({ where: { AND: [whereClause, { OR: [{ status: { in: ['PAT_REJECTED', 'PAT_OPMC_REJECTED'] } }, { sltsStatus: { in: ['PAT_REJECTED', 'PAT_OPMC_REJECTED'] } }] }] } }),
             canSeeFinance ? prisma.serviceOrder.count({ where: { AND: [ytdCompletedWhere, financialCompletionWhere, { OR: [{ revenueAmount: null }, { contractorAmount: null }] }] } }) : Promise.resolve(0),
-            prisma.serviceOrder.count({ where: { ...whereClause, sltsStatus: 'INPROGRESS', receivedDate: null } }),
+            prisma.serviceOrder.count({ where: { ...whereClause, ...openWhere, receivedDate: null } }),
         ]);
 
         const totalRevenue = Number(financialAggregates?._sum.revenueAmount || 0);

@@ -54,7 +54,7 @@ export class SodPerformanceService {
         const [sla, aged] = await Promise.all([
             prisma.$queryRawUnsafe<{ n: bigint | number; within: bigint | number }[]>(
                 `SELECT count(*) AS n, count(*) FILTER (WHERE EXTRACT(EPOCH FROM ("completedDate" - "receivedDate")) / 86400.0 <= $4) AS within
-                 FROM "ServiceOrder" WHERE "status"::text = ANY($1::text[]) AND "receivedDate" IS NOT NULL
+                 FROM "ServiceOrder" WHERE ("status"::text = ANY($1::text[]) OR "sltsStatus"::text = ANY($1::text[])) AND "receivedDate" IS NOT NULL
                    AND "completedDate" >= $2::timestamptz AND "completedDate" <= $3::timestamptz AND "completedDate" >= "receivedDate"`,
                 done, from, now, SOD_TURNAROUND_SLA_DAYS,
             ),
@@ -92,7 +92,7 @@ export class SodPerformanceService {
             prisma.$queryRawUnsafe<{ wk: Date; n: bigint | number; within: bigint | number }[]>(
                 `SELECT date_trunc('week', "completedDate") AS wk, count(*) AS n,
                         count(*) FILTER (WHERE EXTRACT(EPOCH FROM ("completedDate" - "receivedDate")) / 86400.0 <= $3) AS within
-                 FROM "ServiceOrder" WHERE "status"::text = ANY($1::text[]) AND "receivedDate" IS NOT NULL
+                 FROM "ServiceOrder" WHERE ("status"::text = ANY($1::text[]) OR "sltsStatus"::text = ANY($1::text[])) AND "receivedDate" IS NOT NULL
                    AND "completedDate" >= date_trunc('week', $2::timestamptz) - interval '56 days' AND "completedDate" < date_trunc('week', $2::timestamptz) AND "completedDate" >= "receivedDate"
                  GROUP BY 1 ORDER BY 1`,
                 done, now, SOD_TURNAROUND_SLA_DAYS,
@@ -114,7 +114,7 @@ export class SodPerformanceService {
             ),
             prisma.$queryRawUnsafe<{ received: bigint | number; completed: bigint | number }[]>(
                 `SELECT count(*) FILTER (WHERE "receivedDate" >= $2::timestamptz) AS received,
-                        count(*) FILTER (WHERE "status"::text = ANY($1::text[]) AND "completedDate" >= $2::timestamptz AND "completedDate" <= $3::timestamptz) AS completed
+                        count(*) FILTER (WHERE ("status"::text = ANY($1::text[]) OR "sltsStatus"::text = ANY($1::text[])) AND "completedDate" >= $2::timestamptz AND "completedDate" <= $3::timestamptz) AS completed
                  FROM "ServiceOrder" WHERE "receivedDate" >= $2::timestamptz OR "completedDate" >= $2::timestamptz`,
                 done, week, now,
             ),
@@ -148,7 +148,7 @@ export class SodPerformanceService {
                         count(*) FILTER (WHERE d <= $5) AS within
                  FROM (SELECT so."rtom", so."contractorId", EXTRACT(EPOCH FROM (so."completedDate" - so."receivedDate")) / 86400.0 AS d
                        FROM "ServiceOrder" so
-                       WHERE so."status"::text = ANY($1::text[]) AND so."receivedDate" IS NOT NULL
+                       WHERE (so."status"::text = ANY($1::text[]) OR so."sltsStatus"::text = ANY($1::text[])) AND so."receivedDate" IS NOT NULL
                          AND so."completedDate" >= $2::timestamptz AND so."completedDate" <= $3::timestamptz
                          AND so."completedDate" >= so."receivedDate"
                          AND ($4::uuid[] IS NULL OR so."opmcId" = ANY($4::uuid[]))) so
@@ -200,7 +200,7 @@ export class SodPerformanceService {
         const [recentRaw, returnRaw, teamRaw] = await Promise.all([
             prisma.$queryRawUnsafe<{ k: string | null; n: bigint | number }[]>(
                 `SELECT so."rtom" AS k, count(*) AS n FROM "ServiceOrder" so
-                 WHERE so."status"::text = ANY($1::text[]) AND so."completedDate" >= $2::timestamptz AND so."completedDate" <= $3::timestamptz
+                 WHERE (so."status"::text = ANY($1::text[]) OR so."sltsStatus"::text = ANY($1::text[])) AND so."completedDate" >= $2::timestamptz AND so."completedDate" <= $3::timestamptz
                    AND ($4::uuid[] IS NULL OR so."opmcId" = ANY($4::uuid[])) GROUP BY 1`,
                 done, since14, now, scopeArr,
             ),
@@ -213,7 +213,7 @@ export class SodPerformanceService {
             prisma.$queryRawUnsafe<{ id: string; team: string; contractor: string | null; n: bigint | number; days: bigint | number }[]>(
                 `SELECT t."id"::text AS id, t."name" AS team, c."name" AS contractor, count(*) AS n, count(DISTINCT so."completedDate"::date) AS days
                  FROM "ServiceOrder" so JOIN "ContractorTeam" t ON t."id" = so."teamId" LEFT JOIN "Contractor" c ON c."id" = t."contractorId"
-                 WHERE so."status"::text = ANY($1::text[]) AND so."completedDate" >= $2::timestamptz AND so."completedDate" <= $3::timestamptz
+                 WHERE (so."status"::text = ANY($1::text[]) OR so."sltsStatus"::text = ANY($1::text[])) AND so."completedDate" >= $2::timestamptz AND so."completedDate" <= $3::timestamptz
                    AND ($4::uuid[] IS NULL OR so."opmcId" = ANY($4::uuid[]))
                  GROUP BY 1, 2, 3 ORDER BY n DESC LIMIT 40`,
                 done, from, to, scopeArr,

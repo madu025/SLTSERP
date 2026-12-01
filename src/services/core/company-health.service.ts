@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { RBAC_PERMISSIONS } from '@/config/rbac-permissions';
 import { LedgerReportService } from '@/services/finance/ledger-report.service';
@@ -331,13 +332,20 @@ export class CompanyHealthService {
     }
 
     private static async operationsSection(b: ReturnType<typeof monthBounds>, now: Date, ex: HealthException[], userId?: string): Promise<NonNullable<CompanyHealth['operations']>> {
-        const open = { status: { in: [...OPEN_SOD_STATUSES] } };
+        // Same open rule as the Pending SOD list and the Operations tab (prov closed included, finished at the portal excluded)
+        const open: Prisma.ServiceOrderWhereInput = {
+            sltsStatus: { notIn: ['COMPLETED', 'INSTALL_CLOSED', 'RETURN', 'DISAPPEARED'] },
+            status: { in: [...OPEN_SOD_STATUSES, 'PROV_CLOSED'] },
+        };
+        // Completed by the company-wide rule (portal status or work status): an HQ-rejected order is completed at the portal
+        // while its work status says PAT_REJECTED, and counting the work status alone missed it.
+        const done = (from: Date, to: Date): Prisma.ServiceOrderWhereInput => ({ OR: [{ status: DONE }, { sltsStatus: DONE }], completedDate: { gte: from, lte: to } });
         const [openOrders, aged10, aged30, doneCur, donePrev] = await Promise.all([
             prisma.serviceOrder.count({ where: open }),
             prisma.serviceOrder.count({ where: { ...open, receivedDate: { lt: new Date(now.getTime() - 10 * DAY_MS) } } }),
             prisma.serviceOrder.count({ where: { ...open, receivedDate: { lt: new Date(now.getTime() - 30 * DAY_MS) } } }),
-            prisma.serviceOrder.count({ where: { status: DONE, completedDate: { gte: b.currentStart, lte: now } } }),
-            prisma.serviceOrder.count({ where: { status: DONE, completedDate: { gte: b.previousStart, lte: b.previousSameSpanEnd } } }),
+            prisma.serviceOrder.count({ where: done(b.currentStart, now) }),
+            prisma.serviceOrder.count({ where: done(b.previousStart, b.previousSameSpanEnd) }),
         ]);
 
         if (aged30 > 0) {
@@ -388,7 +396,7 @@ export class CompanyHealthService {
             const months = lastMonths(now, 6);
             const rows = await prisma.$queryRawUnsafe<{ m: string; n: bigint | number }[]>(
                 `SELECT to_char(date_trunc('month', ("completedDate" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Colombo'), 'YYYY-MM') AS m, count(*) AS n FROM "ServiceOrder"
-                 WHERE "status"::text = ANY($1::text[]) AND "completedDate" >= $2::timestamptz AND "completedDate" <= $3::timestamptz GROUP BY 1`,
+                 WHERE ("status"::text = ANY($1::text[]) OR "sltsStatus"::text = ANY($1::text[])) AND "completedDate" >= $2::timestamptz AND "completedDate" <= $3::timestamptz GROUP BY 1`,
                 [...SOD_FINANCIAL_COMPLETION_STATUSES] as string[], months[0].start, now,
             );
             const byMonth = new Map(rows.map((r) => [r.m, Number(r.n)]));
