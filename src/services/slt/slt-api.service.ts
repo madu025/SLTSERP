@@ -73,7 +73,9 @@ export class SLTApiService {
                         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
                         'Accept-Language': 'en-US,en;q=0.9',
                     },
-                    signal: AbortSignal.timeout(30000),
+                    // 90 s: R-JA's worklist (~720 rows, 415 KB) takes about 31 s; at 30 s every R-JA sweep timed out on all
+                    // three endpoints and its Pending list stopped updating (1 Dec 2026).
+                    signal: AbortSignal.timeout(90000),
                 });
 
                 if (response.ok) {
@@ -115,7 +117,9 @@ export class SLTApiService {
                         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
                         'Accept-Language': 'en-US,en;q=0.9',
                     },
-                    signal: AbortSignal.timeout(30000),
+                    // 90 s: R-JA's worklist (~720 rows, 415 KB) takes about 31 s; at 30 s every R-JA sweep timed out on all
+                    // three endpoints and its Pending list stopped updating (1 Dec 2026).
+                    signal: AbortSignal.timeout(90000),
                 });
 
                 if (response.ok) {
@@ -168,7 +172,9 @@ export class SLTApiService {
                         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
                         'Accept-Language': 'en-US,en;q=0.9',
                     },
-                    signal: AbortSignal.timeout(30000),
+                    // 90 s: R-JA's worklist (~720 rows, 415 KB) takes about 31 s; at 30 s every R-JA sweep timed out on all
+                    // three endpoints and its Pending list stopped updating (1 Dec 2026).
+                    signal: AbortSignal.timeout(90000),
                 });
 
                 if (response.ok) {
@@ -206,7 +212,9 @@ export class SLTApiService {
                         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
                         'Accept-Language': 'en-US,en;q=0.9',
                     },
-                    signal: AbortSignal.timeout(30000),
+                    // 90 s: R-JA's worklist (~720 rows, 415 KB) takes about 31 s; at 30 s every R-JA sweep timed out on all
+                    // three endpoints and its Pending list stopped updating (1 Dec 2026).
+                    signal: AbortSignal.timeout(90000),
                 });
 
                 if (response.ok) {
@@ -376,7 +384,9 @@ export class SLTApiService {
                         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
                         'Accept-Language': 'en-US,en;q=0.9',
                     },
-                    signal: AbortSignal.timeout(30000),
+                    // 90 s: R-JA's worklist (~720 rows, 415 KB) takes about 31 s; at 30 s every R-JA sweep timed out on all
+                    // three endpoints and its Pending list stopped updating (1 Dec 2026).
+                    signal: AbortSignal.timeout(90000),
                 });
 
                 if (response.ok) {
@@ -423,7 +433,9 @@ export class SLTApiService {
                         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
                         'Accept-Language': 'en-US,en;q=0.9',
                     },
-                    signal: AbortSignal.timeout(30000),
+                    // 90 s: R-JA's worklist (~720 rows, 415 KB) takes about 31 s; at 30 s every R-JA sweep timed out on all
+                    // three endpoints and its Pending list stopped updating (1 Dec 2026).
+                    signal: AbortSignal.timeout(90000),
                 });
 
                 if (response.ok) {
