@@ -136,7 +136,8 @@ export class SODSyncService {
         inlineCostMs: number;
     }> = [
             // Walks months of portal pages per RTOM: it timed out at 30s even as its own cron entry.
-            { name: 'periodic-completed-sync', type: 'PERIODIC_COMPLETED_SYNC', everyMs: 20 * 60 * 1000, inlineCostMs: 0 },
+            // Every tick (10 min) since 1 Dec 2026: a pass takes about 2 minutes on the worker.
+            { name: 'periodic-completed-sync', type: 'PERIODIC_COMPLETED_SYNC', everyMs: 10 * 60 * 1000, inlineCostMs: 0 },
             { name: 'periodic-global-sync', type: 'PERIODIC_GLOBAL_SYNC', everyMs: 30 * 60 * 1000, inlineCostMs: 20000 },
             { name: 'periodic-return-sync', type: 'PERIODIC_RETURN_SYNC', everyMs: 30 * 60 * 1000, inlineCostMs: 20000 },
             // OPMC-level PAT results and OPMC PAT rejections per RTOM (feed PAT). Nothing scheduled it after the
