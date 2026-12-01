@@ -159,9 +159,11 @@ export class CompletedSODSyncService {
                             // Use receivedDate (reactivation date) if it's later than CON_STATUS_DATE
                             // The portal's own status date, also when the order turns INSTALL_CLOSED here only now (a late sync or a
                             // backfill): stamping the sync time put a January installation in November's list.
-                            const completedDate = (localSODs[0]?.receivedDate && rawCompletedDate < localSODs[0].receivedDate)
+                            const anchoredDate = (localSODs[0]?.receivedDate && rawCompletedDate < localSODs[0].receivedDate)
                                 ? localSODs[0].receivedDate
                                 : rawCompletedDate;
+                            // Never a completion in the future (a misread date put one order on 31 Dec)
+                            const completedDate = anchoredDate.getTime() > Date.now() ? new Date() : anchoredDate;
                             const isCompletionStatus = finalSltsStatus === SodStatus.COMPLETED || finalSltsStatus === SodStatus.INSTALL_CLOSED;
                             // Receipt anchor: the portal sends no received-on value for closed
                             // records, and stamping the completion instant as the receipt date made
