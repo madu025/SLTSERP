@@ -481,7 +481,9 @@ export class SODLifecycleService {
             return 'ASSIGNED';
         }
         
-        if ((SOD_EXTERNAL_COMPLETION_STATUSES as readonly string[]).includes(rawUpper) || compact === 'COMPLETED') {
+        // A PAT result (PAT_REJECTED, PAT_OPMC_REJECTED, OPMC_PAT_SKIP, HO_REJECTED ...) only exists for an order whose work
+        // is done, so it is a completion. These fell through to INPROGRESS and left 24 finished orders on the Pending list.
+        if ((SOD_EXTERNAL_COMPLETION_STATUSES as readonly string[]).includes(rawUpper) || compact === 'COMPLETED' || isPatRejection) {
             return 'COMPLETED';
         } else if (rawUpper === 'RETURN_PENDING' || compact === 'RETURNPENDING') {
             // BUSINESS RULE: every portal RETURN_PENDING (return request raised) must
