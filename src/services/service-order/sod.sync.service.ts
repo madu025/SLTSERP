@@ -2172,7 +2172,9 @@ export class SODSyncService {
                 opmcId,
                 // ASSIGNED / INPROGRESS / PROV_CLOSED included: any open active order that drops off the portal
                 sltsStatus: { in: ['INPROGRESS', 'ASSIGNED', 'PROV_CLOSED'] },
-                isOfflineWorkOrder: false,
+                // Offline (MODIFY-LOCATION) orders are on the same worklist (915 rows on 1 Dec 2026), so they are checked too.
+                // Excluded until then: 42 returned on the portal and 201 closed or returned stayed open in the ERP.
+                // Hand-entered offline orders stay out (isManualEntry).
                 isManualEntry: false,
                 isLegacyImport: false
             },
