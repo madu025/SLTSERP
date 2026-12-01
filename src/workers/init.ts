@@ -143,6 +143,34 @@ export async function initializeBackgroundWorkers() {
         console.error('[WORKERS] ❌ Clearing legacy repeatable jobs failed:', err);
     }
 
+    // INTERNAL CLOCK (1 Dec 2026): the worker now ticks itself every 5 minutes, so the Pending sweep no longer depends on
+    // the external cron. The external cron may keep calling /api/cron/sync-all as a backup: every tick is idempotent (the
+    // per-RTOM windows, bucket jobs and dailies use deterministic job ids and the tick holds a lease), so two clocks firing
+    // in the same window run the portal work once. The tick job itself has a per-window id, so two app instances add one
+    // tick per window between them. INTERNAL_SYNC_CLOCK=false turns it off.
+    if (process.env.INTERNAL_SYNC_CLOCK !== 'false' && !internalClockStarted) {
+        internalClockStarted = true;
+        const { SODSyncService } = await import('../services/service-order/sod.sync.service');
+        const windowMs = SODSyncService.RTOM_SWEEP_WINDOW_MS;
+        const seedTick = async () => {
+            const win = Math.floor(Date.now() / windowMs);
+            try {
+                await enqueueCronJob(sodSyncQueue, 'cron-tick', { type: 'PERIODIC_PENDING_SYNC' }, {
+                    jobId: `internal-tick-${win}`,
+                    removeOnComplete: { age: 3600 },
+                    removeOnFail: { age: 24 * 3600 },
+                });
+            } catch (err) {
+                console.error('[WORKERS] Internal sync tick could not be queued; the external cron still drives sync:', err);
+            }
+        };
+        // first tick shortly after boot, then on every window boundary (+5 s so the window key has turned)
+        setTimeout(seedTick, 20000);
+        const untilNext = windowMs - (Date.now() % windowMs) + 5000;
+        setTimeout(() => { void seedTick(); setInterval(seedTick, windowMs); }, untilNext);
+        console.log(`[WORKERS] ⏱️ Internal sync clock started: a tick every ${windowMs / 60000} minutes.`);
+    }
+
     // G2 BOOT KICKSTART (one-shot, NOT a scheduler).
     //
     // After a self-hosted worker restart the process boots fresh, but the external Master Tick may
@@ -184,6 +212,8 @@ export async function initializeBackgroundWorkers() {
 
     console.log('[WORKERS] Background system initialization complete');
 }
+
+let internalClockStarted = false;
 
 export function shutdownBackgroundWorkers() {
     console.log('[WORKERS] Shutting down background processes...');

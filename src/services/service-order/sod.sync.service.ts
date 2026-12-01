@@ -87,8 +87,8 @@ interface TickCadenceReport {
 }
 
 export class SODSyncService {
-    /** Per-RTOM live-worklist refresh window - equals the external scheduler's tick interval. */
-    static readonly RTOM_SWEEP_WINDOW_MS = 10 * 60 * 1000;
+    /** Per-RTOM live-worklist refresh window - equals the internal sync clock's tick (5 minutes since 1 Dec 2026). */
+    static readonly RTOM_SWEEP_WINDOW_MS = 5 * 60 * 1000;
     /**
      * Ceiling on the gap between two seeded sweep jobs. The window is divided by the RTOM count
      * only while that stays below this cap; beyond it the grid is compressed so the whole pass is
