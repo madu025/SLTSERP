@@ -42,6 +42,9 @@ test('the sync notes an order as off the portal list only when every portal list
     const src = readFileSync('src/services/service-order/sod.sync.service.ts', 'utf8');
     assert.match(src, /fetchCompletedSODs\(rtom, startDate, endDate, \{ strict: true \}\)/);
     assert.match(src, /fetchOpmcRejected\(rtom, \{ strict: true \}\)/);
-    assert.match(src, /fetchReturnedSODs\(rtom, startDate, endDate, \{ strict: true \}\)/);
+    // The RETURNED_SLTS feed is not read for status: the portal does not keep it up to date (owner, 1 Dec 2026).
+    // A return comes only from the signed-in i-Shamp search.
+    assert.doesNotMatch(src, /fetchReturnedSODs\(rtom,/);
+    assert.match(src, /await SODSyncService\.resolveMissingByPortalSearch\(disappearedSods, externalStatusMap, rtom\)/);
     assert.match(src, /\} else if \(!allPortalListsRead\) \{[\s\S]{0,200}continue;[\s\S]{0,80}\} else \{\s*\/\/ Off the worklist and not in the completed/);
 });

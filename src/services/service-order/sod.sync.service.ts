@@ -93,11 +93,13 @@ export class SODSyncService {
     static readonly PORTAL_SEARCH_RECHECK_MS = 60 * 60 * 1000;
 
     /**
-     * Orders off the worklist and on no list feed are looked up in the signed-in i-Shamp search by circuit. The latest
-     * row of the same SO number is kept on the order as a note (status · contractor · date). When that row is ours and
-     * says the order is returned or closed (RETURN_CLOSED, INSTALL_CLOSED, COMPLETED, PROV_CLOSED ...), it is added to
-     * externalStatusMap, so the caller applies it like a status found in a feed. A row of another contractor (the order
-     * was moved), OSP_CLOSED or a still open status changes nothing but the note.
+     * Orders off the worklist and not in the completed or rejected feeds are looked up in the signed-in i-Shamp search
+     * by circuit. It is the only source of a return: the RETURNED_SLTS feed is not read, the portal does not keep it up
+     * to date (owner, 1 Dec 2026). The latest row of the same SO number is kept on the order as a note
+     * (status · contractor · date). When that row is ours and returned or closed (RETURN_CLOSED, INSTALL_CLOSED,
+     * COMPLETED, PROV_CLOSED ...), it is added to externalStatusMap and the caller applies it. Another contractor (the
+     * order was moved), OSP_CLOSED or a still open status changes only the note: a person sets Return or Disappeared.
+     * An order is searched at most once an hour.
      */
     static async resolveMissingByPortalSearch(
         sods: Array<{ id: string; soNum: string | null }>,
@@ -2210,10 +2212,11 @@ export class SODSyncService {
 
             // strict: a list that could not be read throws instead of coming back empty. A failed read must never
             // turn into "not found anywhere", which would mark finished orders DISAPPEARED.
+            // The RETURNED_SLTS feed is not read: the portal does not keep it up to date (owner, 1 Dec 2026). A return is
+            // taken only from the signed-in i-Shamp search below.
             const lookups = await Promise.allSettled([
                 sltApiService.fetchCompletedSODs(rtom, startDate, endDate, { strict: true }),
                 sltApiService.fetchOpmcRejected(rtom, { strict: true }),
-                sltApiService.fetchReturnedSODs(rtom, startDate, endDate, { strict: true })
             ]);
             const allPortalListsRead = lookups.every((l) => l.status === 'fulfilled');
             if (!allPortalListsRead) {
@@ -2223,7 +2226,6 @@ export class SODSyncService {
             const settled = <T,>(l: PromiseSettledResult<T[]>): T[] => (l.status === 'fulfilled' ? l.value : []);
             const completedResults = settled(lookups[0]);
             const rejectedResults = settled(lookups[1]);
-            const returnedResults = settled(lookups[2]);
 
             const externalStatusMap = new Map<string, { status: string; statusDate: string; rawItem?: unknown }>();
 
@@ -2235,13 +2237,9 @@ export class SODSyncService {
                 externalStatusMap.set(item.SO_NUM, { status: item.CON_STATUS, statusDate: item.CON_STATUS_DATE, rawItem: item });
             });
 
-            returnedResults.forEach(item => {
-                externalStatusMap.set(item.SO_NUM, { status: item.CON_STATUS, statusDate: item.CON_STATUS_DATE, rawItem: item });
-            });
-
-            // Not in any list feed: ask the signed-in i-Shamp search (by circuit). A return SLT already closed (RETURN_CLOSED)
-            // or an order closed in between two sweeps is on no feed; the search still shows it (e.g. RC202610090089396).
-            if (allPortalListsRead) await SODSyncService.resolveMissingByPortalSearch(disappearedSods, externalStatusMap, rtom);
+            // The signed-in i-Shamp search (by circuit) is the only source of a return, and decides over the completed and
+            // rejected feeds when it shows a newer closed status (e.g. RC202610090089396, RETURN_CLOSED, on no feed).
+            await SODSyncService.resolveMissingByPortalSearch(disappearedSods, externalStatusMap, rtom);
 
             const missingNotes: string[] = [];
             for (const disappearedSod of disappearedSods) {
