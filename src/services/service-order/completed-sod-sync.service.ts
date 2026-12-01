@@ -4,7 +4,7 @@ import { Prisma } from '@prisma/client';
 import { sltApiService } from '@/services/slt/slt-api.service';
 import { SODLifecycleService, SERVICE_ORDER_STATUS_VALUES } from '@/services/service-order/sod.lifecycle.service';
 import { SodStatus, backfillReceiptDate } from '@/lib/constants/sod-constants';
-import { format, startOfMonth, endOfMonth, subDays } from 'date-fns';
+import { format, endOfMonth, subDays } from 'date-fns';
 import { applySodStatus, countDecision } from './sync/sod-status.writer';
 import { isTerminalSltsStatus } from '@/lib/constants/sod-status-policy';
 import { SyncAuditService, tickWindow } from './sync/sync-audit.service';
@@ -47,13 +47,11 @@ export class CompletedSODSyncService {
             startDate = customStartDate;
             endDate = customEndDate || format(endOfMonth(today), 'yyyy-MM-dd');
         } else {
-            // High-frequency sync: Check the last 3 days to guarantee instant real-time
-            // tally with iShamp without pulling 30 days of historical data on every tick.
-            // Full month is checked automatically during the first 3 days or midnight snapshot.
-            const isMidnightOrStart = today.getDate() <= 3 || (today.getHours() === 0 && today.getMinutes() < 30);
-            startDate = isMidnightOrStart
-                ? format(startOfMonth(today), 'yyyy-MM-dd')
-                : format(subDays(today, 3), 'yyyy-MM-dd');
+            // Every run reads the portal status changes of the last 5 days. Once a night (the first run after 00:00 on the
+            // server clock) it reads the last 45 days, so a status the portal dates back, also into the previous month, is
+            // still picked up. (Until 1 Dec 2026: 3 days, and the current month only at midnight and on days 1-3.)
+            const isNightlyWideRun = today.getHours() === 0 && today.getMinutes() < 10;
+            startDate = format(subDays(today, isNightlyWideRun ? 45 : 5), 'yyyy-MM-dd');
             endDate = customEndDate || format(endOfMonth(today), 'yyyy-MM-dd');
         }
 
