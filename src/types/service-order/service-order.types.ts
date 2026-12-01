@@ -57,6 +57,7 @@ export interface ServiceOrder {
     isOfflineWorkOrder?: boolean;
     /** Set when an open order is no longer on the SLT worklist (status unchanged). */
     portalMissingSince?: string | null;
+    portalSearchStatus?: string | null;
     /** The new SO number that replaced this order (same connection), when there is one. */
     replacedBy?: { soNum: string; sltsStatus: string } | null;
     /** The earlier SO number this order replaced. */

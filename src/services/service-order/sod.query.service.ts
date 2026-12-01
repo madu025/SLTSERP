@@ -11,6 +11,7 @@ interface ServiceOrderItemWithIptv {
     id: UUID;
     opmcId?: string | null;
     portalMissingSince?: Date | null;
+    portalSearchStatus?: string | null;
     soNum: string;
     voiceNumber: string | null;
     orderType: string;
@@ -414,6 +415,7 @@ export class SODQueryService {
                     isOfflineWorkOrder: true,
                     offlineReference: true,
                     portalMissingSince: true,
+                    portalSearchStatus: true,
                     directTeam: true,
                     returnReason: true,
                     createdAt: true,

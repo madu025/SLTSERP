@@ -15,3 +15,9 @@ test('the other portal statuses keep their mapping', () => {
     assert.equal(SODLifecycleService.mapExternalStatusToSltsStatus('RETURN_PENDING'), 'RETURN');
     assert.equal(SODLifecycleService.mapExternalStatusToSltsStatus('INPROGRESS'), 'INPROGRESS');
 });
+
+test('i-Shamp search statuses: a closed return is a RETURN, OSP_CLOSED stays open (the missing-order lookup applies only closed ones)', () => {
+    assert.equal(SODLifecycleService.mapExternalStatusToSltsStatus('RETURN_CLOSED'), 'RETURN');
+    assert.equal(SODLifecycleService.mapExternalStatusToSltsStatus('RETURN_SLT'), 'RETURN');
+    assert.equal(SODLifecycleService.mapExternalStatusToSltsStatus('OSP_CLOSED'), 'INPROGRESS');
+});

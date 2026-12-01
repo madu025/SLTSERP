@@ -449,6 +449,29 @@ export class SLTApiService {
         return [];
     }
 
+    /**
+     * Signed-in i-Shamp search (Service Order > Search) by circuit/voice number: every order the portal holds for that
+     * connection, for any contractor and in any status, also the ones no list feed carries (RETURN_CLOSED, OSP_CLOSED,
+     * an order moved to another contractor). Rows carry SO_NUM, CON_STATUS, CON_STATUS_DATE and CON_NAME (contractor).
+     * Throws when the portal cannot be read or the session is not signed in, so a failure is never "not found".
+     */
+    async searchByCircuit(circuit: string, cookie: string): Promise<Array<Record<string, unknown>>> {
+        const url = `https://serviceportal.slt.lk/iShamp/contr/dynamic_load?x=search&z=${encodeURIComponent(circuit)}`;
+        const response = await fetch(url, {
+            headers: {
+                'Accept': 'application/json, text/plain, */*',
+                'Cookie': cookie,
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+            },
+            signal: AbortSignal.timeout(30000),
+        });
+        if (!response.ok) throw new Error(`PORTAL_FETCH_FAILED: search ${response.status}`);
+        const text = await response.text();
+        let body: { data?: unknown };
+        try { body = JSON.parse(text); } catch { throw new Error('PORTAL_FETCH_FAILED: search did not return JSON (not signed in?)'); }
+        return Array.isArray(body.data) ? (body.data as Array<Record<string, unknown>>) : [];
+    }
+
     parseStatusDate(dateStr: string | null): Date | null {
         if (!dateStr) return null;
         try {

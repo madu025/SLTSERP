@@ -89,6 +89,68 @@ interface TickCadenceReport {
 export class SODSyncService {
     /** Per-RTOM live-worklist refresh window - equals the internal sync clock's tick (5 minutes since 1 Dec 2026). */
     static readonly RTOM_SWEEP_WINDOW_MS = 5 * 60 * 1000;
+    /** An order off the worklist is looked up in the i-Shamp search at most once in this time. */
+    static readonly PORTAL_SEARCH_RECHECK_MS = 60 * 60 * 1000;
+
+    /**
+     * Orders off the worklist and on no list feed are looked up in the signed-in i-Shamp search by circuit. The latest
+     * row of the same SO number is kept on the order as a note (status · contractor · date). When that row is ours and
+     * says the order is returned or closed (RETURN_CLOSED, INSTALL_CLOSED, COMPLETED, PROV_CLOSED ...), it is added to
+     * externalStatusMap, so the caller applies it like a status found in a feed. A row of another contractor (the order
+     * was moved), OSP_CLOSED or a still open status changes nothing but the note.
+     */
+    static async resolveMissingByPortalSearch(
+        sods: Array<{ id: string; soNum: string | null }>,
+        externalStatusMap: Map<string, { status: string; statusDate: string; rawItem?: unknown }>,
+        rtom: string,
+    ): Promise<void> {
+        const unresolved = sods.filter((s) => s.soNum && !externalStatusMap.has(s.soNum));
+        if (unresolved.length === 0) return;
+        const due = await prisma.serviceOrder.findMany({
+            where: {
+                id: { in: unresolved.map((s) => s.id) },
+                voiceNumber: { not: null },
+                OR: [{ portalSearchAt: null }, { portalSearchAt: { lt: new Date(Date.now() - SODSyncService.PORTAL_SEARCH_RECHECK_MS) } }],
+            },
+            select: { id: true, soNum: true, voiceNumber: true },
+        });
+        if (due.length === 0) return;
+
+        const { SLTPortalAuthService } = await import('@/services/slt/slt-portal-auth.service');
+        const [cookieErr, cookie] = await safe(SLTPortalAuthService.getOrRefreshCookie());
+        if (cookieErr || !cookie) {
+            console.warn(`[SYNC-MISSING] ${rtom}: no signed-in i-Shamp session, ${due.length} order(s) off the worklist not looked up.`);
+            return;
+        }
+        const ourContractor = (process.env.SLT_PORTAL_CONTRACTOR || 'SLTS').toUpperCase();
+        const timeOf = (row: Record<string, unknown>) => sltApiService.parseStatusDate(String(row.CON_STATUS_DATE ?? ''))?.getTime() ?? 0;
+
+        for (const order of due) {
+            const [searchErr, hits] = await safe(sltApiService.searchByCircuit(order.voiceNumber!, cookie));
+            if (searchErr || !hits) {
+                // Not stamped: tried again on the next pass.
+                console.warn(`[SYNC-MISSING] ${rtom}: i-Shamp search failed for ${order.soNum}:`, searchErr);
+                continue;
+            }
+            const latest = hits.filter((h) => h.SO_NUM === order.soNum).sort((a, b) => timeOf(b) - timeOf(a))[0];
+            const note = latest
+                ? `${String(latest.CON_STATUS ?? '?')} · ${String(latest.CON_NAME ?? '?')} · ${String(latest.CON_STATUS_DATE ?? '')}`.trim()
+                : 'Not found in the i-Shamp search';
+            await safe(prisma.serviceOrder.update({
+                where: { id: order.id },
+                data: { portalSearchStatus: note, portalSearchAt: new Date() },
+                select: { id: true },
+            }));
+            if (!latest || String(latest.CON_NAME ?? '').toUpperCase() !== ourContractor) continue;
+
+            const status = String(latest.CON_STATUS ?? '');
+            const mapped = SODLifecycleService.mapExternalStatusToSltsStatus(status);
+            if (mapped === 'RETURN' || mapped === 'COMPLETED' || mapped === 'INSTALL_CLOSED' || mapped === 'PROV_CLOSED') {
+                externalStatusMap.set(order.soNum!, { status, statusDate: String(latest.CON_STATUS_DATE ?? ''), rawItem: latest });
+                console.log(`[SYNC-MISSING] ${rtom}: ${order.soNum} found in the i-Shamp search as ${status}.`);
+            }
+        }
+    }
     /**
      * Ceiling on the gap between two seeded sweep jobs. The window is divided by the RTOM count
      * only while that stays below this cap; beyond it the grid is compressed so the whole pass is
@@ -2132,7 +2194,7 @@ export class SODSyncService {
         if (!feedTooThinToInfer && sltSoNums.length > 0) {
             const [clearErr] = await safe(prisma.serviceOrder.updateMany({
                 where: { soNum: { in: sltSoNums }, portalMissingSince: { not: null } },
-                data: { portalMissingSince: null },
+                data: { portalMissingSince: null, portalSearchStatus: null, portalSearchAt: null },
             }));
             if (clearErr) console.error(`[SYNC-MISSING] Could not clear the missing note for ${rtom}:`, clearErr);
         }
@@ -2174,6 +2236,10 @@ export class SODSyncService {
             returnedResults.forEach(item => {
                 externalStatusMap.set(item.SO_NUM, { status: item.CON_STATUS, statusDate: item.CON_STATUS_DATE, rawItem: item });
             });
+
+            // Not in any list feed: ask the signed-in i-Shamp search (by circuit). A return SLT already closed (RETURN_CLOSED)
+            // or an order closed in between two sweeps is on no feed; the search still shows it (e.g. RC202610090089396).
+            if (allPortalListsRead) await SODSyncService.resolveMissingByPortalSearch(disappearedSods, externalStatusMap, rtom);
 
             const missingNotes: string[] = [];
             for (const disappearedSod of disappearedSods) {

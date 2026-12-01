@@ -1173,7 +1173,7 @@ Received ${fmtColomboDate(order.receivedDate)}` : ""}`
                                                 return (
                                                     <span
                                                         className="p-0.5 rounded-md border border-slate-500 bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-100 shrink-0 inline-flex items-center justify-center cursor-help"
-                                                        title={`Not on the SLT portal list since ${fmtColomboDate(since)} (${days} day${days === 1 ? "" : "s"}). The status is unchanged. Check the order in i-Shamp; if it is gone, set its status to Disappeared.`}
+                                                        title={`Not on the SLT portal list since ${fmtColomboDate(since)} (${days} day${days === 1 ? "" : "s"}). The status is unchanged.${order.portalSearchStatus ? ` i-Shamp search: ${order.portalSearchStatus}.` : ""} Check the order in i-Shamp; if it is gone or with another contractor, set its status to Disappeared.`}
                                                         aria-label="Not on the SLT portal list"
                                                     >
                                                         <CloudOff className="w-3 h-3" />

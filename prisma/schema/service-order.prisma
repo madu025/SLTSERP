@@ -77,6 +77,10 @@ model ServiceOrder {
   offlineReference     String?
   /// Set by the portal sweep when an open order is no longer on the SLT worklist; cleared when it is back. A note, not a status.
   portalMissingSince   DateTime?
+  /// For an order off the worklist: the latest status, contractor and date the signed-in i-Shamp search shows
+  /// (e.g. "RETURN_CLOSED · SLTS · 12/01/2026 04:47:06 PM"), and when it was read.
+  portalSearchStatus   String?
+  portalSearchAt       DateTime?
   qcStatus             String?                     @default("PENDING_QC")
   qcDefects            Json?
   qcComment            String?
