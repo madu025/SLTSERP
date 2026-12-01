@@ -2013,6 +2013,9 @@ export class SODSyncService {
                     const prevReturnReason = existing.returnReason || 'Previous Return';
                     updatePayload.returnReason = null;
                     updatePayload.completedDate = null; // Return date no longer applies once reactivated
+                    // The work status leaves RETURN too. Only sltsStatus moved, so 80 orders (1 Dec 2026) were open on the portal
+                    // but still status RETURN: off the Pending list (status filter) and off the Return list (sltsStatus filter).
+                    updatePayload.status = initialSltsStatus as import("@prisma/client").ServiceOrderStatus;
                     // Use portal's CON_STATUS_DATE (actual reactivation date), not sync run time
                     restoreExtras.receivedDate = (updatePayload.statusDate as Date | string | undefined) || new Date();
                     const restoreDate = updatePayload.statusDate ? new Date(updatePayload.statusDate as string).toLocaleDateString() : 'N/A';

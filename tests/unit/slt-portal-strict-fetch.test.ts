@@ -48,3 +48,9 @@ test('the sync notes an order as off the portal list only when every portal list
     assert.match(src, /await SODSyncService\.resolveMissingByPortalSearch\(disappearedSods, externalStatusMap, rtom\)/);
     assert.match(src, /\} else if \(!allPortalListsRead\) \{[\s\S]{0,200}continue;[\s\S]{0,80}\} else \{\s*\/\/ Off the worklist and not in the completed/);
 });
+
+test('a returned order the worklist reopens leaves RETURN in both status fields', () => {
+    const src = readFileSync('src/services/service-order/sod.sync.service.ts', 'utf8');
+    const restore = src.slice(src.indexOf("if (isRestoring && ['INPROGRESS', 'ASSIGNED', 'PENDING', 'PROV_CLOSED'].includes(initialSltsStatus))"));
+    assert.match(restore.slice(0, 1500), /updatePayload\.status = initialSltsStatus as /);
+});
