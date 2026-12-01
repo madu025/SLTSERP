@@ -349,7 +349,8 @@ function SidebarContent() {
                         left: isCollapsed ? '56px' : '220px',
                         width: '320px',
                         height: '100vh',
-                        zIndex: 30,
+                        // Above the sticky table headers (z-40) of the work-order sheets, below dialogs (z-50)
+                        zIndex: 45,
                         transform: showDrawer ? 'translateX(0)' : 'translateX(-105%)',
                         transition: 'transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), left 0.3s ease-in-out',
                         pointerEvents: showDrawer ? 'auto' : 'none',
