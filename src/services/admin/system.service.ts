@@ -122,16 +122,32 @@ export class AdminSystemService {
         }
 
         const stats = (syncStats.value ?? {}) as Record<string, string | number>;
-        const lastSync = String(stats.lastSyncTriggered || stats.lastSync || new Date().toISOString());
-        const lastSyncDate = new Date(lastSync);
+        let lastSync = String(stats.lastSyncTriggered || stats.lastSync || new Date().toISOString());
+        let lastSyncDate = new Date(lastSync);
 
         // Sync cadence is configurable via SystemConfig (admin UI), fallback 30 minutes
         const intervalMinutes = Number(await SystemService.getConfig('SYNC_INTERVAL_MINUTES', '30')) || 30;
-        const intervalMs = intervalMinutes * 60 * 1000;
+        let intervalMs = intervalMinutes * 60 * 1000;
+        let staleAfterMs = intervalMs * 1.5;
+
+        // The live worklist sweep runs on its own clock every 5 minutes and never writes lastSyncTriggered (only the old
+        // "queue every OPMC" job did), so the badge showed STALE all day while sweeps ran (2 Dec 2026). The last finished
+        // sweep in the sync log is the real "last sync"; a pass of all RTOMs takes about 90 s, so 3 windows (15 min) without
+        // one finished sweep is stale.
+        const lastSweep = await prisma.syncRun.findFirst({
+            where: { feed: 'RTOM_SWEEP', finishedAt: { not: null } },
+            orderBy: { finishedAt: 'desc' },
+            select: { finishedAt: true },
+        });
+        if (lastSweep?.finishedAt && lastSweep.finishedAt.getTime() > lastSyncDate.getTime()) {
+            lastSyncDate = lastSweep.finishedAt;
+            lastSync = lastSweep.finishedAt.toISOString();
+            intervalMs = 5 * 60 * 1000;
+            staleAfterMs = 15 * 60 * 1000;
+        }
         const nextSyncDate = new Date(lastSyncDate.getTime() + intervalMs);
 
-        // Stale if last sync was older than 1.5 intervals
-        const isStale = (Date.now() - lastSyncDate.getTime()) > intervalMs * 1.5;
+        const isStale = (Date.now() - lastSyncDate.getTime()) > staleAfterMs;
 
         return {
             lastSync: lastSync,

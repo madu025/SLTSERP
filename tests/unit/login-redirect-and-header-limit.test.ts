@@ -16,3 +16,9 @@ test('an expired session goes to the plain login page; the message travels in a 
     assert.match(login, /searchParams\.get\('session'\) === 'expired' \|\| sessionEnded/);
     assert.match(login, /localStorage\.removeItem\('login_notice'\)/);
 });
+
+test('the sidebar sync badge reads the last finished sweep from the sync log, not only the old queue-all job', () => {
+    const src = readFileSync('src/services/admin/system.service.ts', 'utf8');
+    assert.match(src, /feed: 'RTOM_SWEEP', finishedAt: \{ not: null \}/);
+    assert.match(src, /staleAfterMs = 15 \* 60 \* 1000/);
+});
