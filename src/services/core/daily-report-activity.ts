@@ -36,6 +36,8 @@ export interface SodDayActivitySource {
   completedDate: Date | null;
   /** When SLT completed the order in the portal (CON_STATUS COMPLETED); the ERP status may stay INSTALL_CLOSED. */
   portalCompletedAt?: Date | null;
+  /** The real moment the order became RETURN (statusDate is the portal last-touch date, completedDate is cleared for a RETURN). */
+  returnedAt?: Date | null;
   wiredOnly: boolean | null;
   opmcPatStatus?: string | null;
   hoPatStatus?: string | null;
@@ -224,11 +226,14 @@ export function classifySodDayActivity(order: SodDayActivitySource, window: SodD
   const intakeSameDayCompleted = Boolean(completedToday && sameDayClass.isIntakeSameDay);
   const backlogSameDayCompleted = Boolean(completedToday && sameDayClass.isBacklogSameDay);
 
+  // The real return moment (returnedAt) decides the day. Orders returned before it existed fall back to the older evidence.
   const returnedToday =
     order.sltsStatus === 'RETURN' &&
-    (hasEventInWindow(order.statusHistory, 'RETURN', window) ||
-      inWindow(order.completedDate, window) ||
-      (!order.completedDate && inWindow(order.statusDate, window)));
+    (order.returnedAt
+      ? inWindow(order.returnedAt, window)
+      : (hasEventInWindow(order.statusHistory, 'RETURN', window) ||
+        inWindow(order.completedDate, window) ||
+        (!order.completedDate && inWindow(order.statusDate, window))));
 
   const patRejected =
     order.opmcPatStatus === 'REJECTED' ||

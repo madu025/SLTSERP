@@ -47,6 +47,8 @@ export interface StatusWriteIntent {
     /** Dates arrive as Date or ISO string depending on caller (feed vs prepared update payload). */
     completedDate?: Date | string | null;
     returnReason?: string | null;
+    /** The real return moment, when the caller knows it (the i-Shamp row of a closed return). Default: now, or the date a person typed. */
+    returnedAt?: Date | string | null;
 }
 
 export interface StatusWriteResult {
@@ -282,9 +284,17 @@ export async function applySodStatus(input: {
     } else if (incoming === SodStatus.RETURN) {
         // A returned connection did not complete: stale completion data would be billed.
         if (storedDate) data.completedDate = null;
+        // The return date lives in returnedAt: completedDate is cleared above and statusDate follows the portal's last touch (the
+        // sweep rewrites it every pass). Set once, on the move into RETURN: the caller's moment, else the date a person typed,
+        // else now (the sweep learns of a return within minutes).
+        if (stored.sltsStatus !== SodStatus.RETURN) {
+            data.returnedAt = asDate(next.returnedAt ?? null) ?? ((actor === 'USER' || actor === 'API') ? anchorDate : null) ?? new Date();
+        }
     } else if (requestedCompleted !== undefined && asTime(requestedCompleted) !== asTime(storedDate)) {
         data.completedDate = requestedCompleted;
     }
+    // Reopened or closed by the portal: it is no longer a return, so the return moment goes.
+    if (stored.sltsStatus === SodStatus.RETURN && incoming && incoming !== SodStatus.RETURN) data.returnedAt = null;
 
     if (next.returnReason !== undefined) data.returnReason = next.returnReason;
     if (anchorMoved) data.statusDate = anchorDate;

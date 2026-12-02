@@ -84,6 +84,9 @@ model ServiceOrder {
   /// When SLT completed the order in the portal (first CON_STATUS COMPLETED seen by the completed sync). The ERP status
   /// stays INSTALL_CLOSED; the daily report counts its Completed column by this date.
   portalCompletedAt    DateTime?
+  /// The real moment the order became RETURN (set once on the move into RETURN, cleared when it is reopened). The Return list and the
+  /// daily report use it; completedDate is cleared and statusDate is the portal last-touch date for a RETURN.
+  returnedAt           DateTime?
   qcStatus             String?                     @default("PENDING_QC")
   qcDefects            Json?
   qcComment            String?
@@ -131,6 +134,7 @@ model ServiceOrder {
   @@index([isOfflineWorkOrder])
   @@index([portalMissingSince])
   @@index([portalCompletedAt])
+  @@index([returnedAt])
   @@index([opmcId, isOfflineWorkOrder])
   @@index([invoiceId])
   @@index([status, sltsStatus, receivedDate])

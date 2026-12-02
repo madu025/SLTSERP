@@ -1958,6 +1958,7 @@ export class SODSyncService {
                         completedDate: (initialSltsStatus === 'COMPLETED' || isInstallClosed)
                             ? statusDate
                             : (initialSltsStatus === 'RETURN' ? new Date() : null),
+                        returnedAt: initialSltsStatus === 'RETURN' ? new Date() : null,
                         sltsStatus: effectiveSltsStatus,
                         status: isInstallClosed ? 'INSTALL_CLOSED' : (contractorId ? 'INPROGRESS' : 'PENDING')
                     } as Prisma.ServiceOrderUncheckedCreateInput);
@@ -2313,6 +2314,8 @@ export class SODSyncService {
                                     completedDate: (nextSltsStatus === 'COMPLETED' || nextSltsStatus === 'INSTALL_CLOSED')
                                         ? statusDate
                                         : (nextSltsStatus === 'RETURN' ? new Date() : null),
+                                    // The i-Shamp search row of a closed return carries the real return moment.
+                                    returnedAt: nextSltsStatus === 'RETURN' ? statusDate : undefined,
                                     returnReason: nextSltsStatus === 'RETURN' ? (disappearedSod.returnReason || (extStatus.status ? `Portal Returned: ${extStatus.status}` : 'Returned in external portal')) : null,
                                 },
                                 anchor: statusDate,
@@ -2818,6 +2821,7 @@ export class SODSyncService {
             // already-RETURN SOD touch nothing.
             if (!serviceOrder || serviceOrder.sltsStatus !== 'RETURN') {
                 dataToUpdate.completedDate = new Date();
+                dataToUpdate.returnedAt = new Date();
             }
             dataToUpdate.revenueAmount = null;
             dataToUpdate.contractorAmount = null;

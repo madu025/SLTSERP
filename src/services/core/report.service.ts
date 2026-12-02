@@ -855,6 +855,7 @@ export class ReportService {
       receivedDate: true,
       completedDate: true,
       portalCompletedAt: true,
+      returnedAt: true,
       opmcPatStatus: true,
       hoPatStatus: true,
       sltsPatStatus: true,
@@ -893,7 +894,8 @@ export class ReportService {
             { completedDate: { gte: startDate, lte: endDate } },
             { statusDate: { gte: startDate, lte: endDate } },
             { receivedDate: { gte: startDate, lte: endDate } },
-            { portalCompletedAt: { gte: startDate, lte: endDate } }
+            { portalCompletedAt: { gte: startDate, lte: endDate } },
+            { returnedAt: { gte: startDate, lte: endDate } }
           ]
         },
         select: serviceOrderSelect

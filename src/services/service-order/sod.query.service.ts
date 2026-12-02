@@ -12,6 +12,7 @@ interface ServiceOrderItemWithIptv {
     opmcId?: string | null;
     portalMissingSince?: Date | null;
     portalSearchStatus?: string | null;
+    returnedAt?: Date | null;
     soNum: string;
     voiceNumber: string | null;
     orderType: string;
@@ -138,11 +139,20 @@ export class SODQueryService {
                     completedDate: { gte: startDate, lt: nextMonth }
                 });
             } else if (filter === 'return' || filter === 'disappeared') {
+                // A return belongs to the month it really happened (returnedAt). completedDate is cleared and statusDate is the
+                // portal's last-touch date for a RETURN, so they only serve rows that have no returnedAt.
                 andFilters.push({
                     OR: [
-                        { completedDate: { gte: startDate, lt: nextMonth } },
+                        ...(filter === 'return' ? [{ returnedAt: { gte: startDate, lt: nextMonth } }] : []),
                         {
                             AND: [
+                                ...(filter === 'return' ? [{ returnedAt: null }] : []),
+                                { completedDate: { gte: startDate, lt: nextMonth } }
+                            ]
+                        },
+                        {
+                            AND: [
+                                ...(filter === 'return' ? [{ returnedAt: null }] : []),
                                 { completedDate: null },
                                 { statusDate: { gte: startDate, lt: nextMonth } }
                             ]
@@ -352,7 +362,9 @@ export class SODQueryService {
         let primaryOrderBy: Prisma.ServiceOrderOrderByWithRelationInput = { createdAt: 'desc' };
         if (filter === 'completed' || filter === 'install_closed') {
             primaryOrderBy = { completedDate: 'desc' };
-        } else if (filter === 'return' || filter === 'disappeared') {
+        } else if (filter === 'return') {
+            primaryOrderBy = { returnedAt: { sort: 'desc', nulls: 'last' } };
+        } else if (filter === 'disappeared') {
             primaryOrderBy = { completedDate: 'desc' };
         }
 
@@ -416,6 +428,7 @@ export class SODQueryService {
                     offlineReference: true,
                     portalMissingSince: true,
                     portalSearchStatus: true,
+                    returnedAt: true,
                     directTeam: true,
                     returnReason: true,
                     createdAt: true,
@@ -545,6 +558,9 @@ export class SODQueryService {
 
         const itemsWithLogs = items.map(item => ({
             ...item,
+            // The Return Date column reads completedDate: for a return it shows the real return moment (completedDate is cleared for a
+            // RETURN by the status writer, so most returns had none).
+            ...(filter === 'return' && item.sltsStatus === 'RETURN' ? { completedDate: item.returnedAt ?? item.completedDate ?? item.statusDate } : {}),
             hasBridgeLog: item.soNum ? bridgeLogSet.has(item.soNum) : false,
             materialLines: item._count?.materialUsage ?? 0,
             replacedBy: item.soNum ? replacedBy.get(item.soNum) ?? null : null,
