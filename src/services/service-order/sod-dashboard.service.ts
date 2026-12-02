@@ -247,7 +247,7 @@ export class ServiceOrderDashboardService {
         const [ytdTotal, ytdCompleted, ytdReturned] = await Promise.all([
             prisma.serviceOrder.count({ where: { ...whereClause, receivedDate: { gte: firstDayOfYear, lte: lastDayOfYear } } }),
             prisma.serviceOrder.count({ where: { ...whereClause, ...financialCompletionWhere, completedDate: { gte: firstDayOfYear, lte: lastDayOfYear } } }),
-            prisma.serviceOrder.count({ where: { ...whereClause, sltsStatus: 'RETURN', statusDate: { gte: firstDayOfYear, lte: lastDayOfYear } } }),
+            prisma.serviceOrder.count({ where: { ...whereClause, sltsStatus: 'RETURN', returnedAt: { gte: firstDayOfYear, lte: lastDayOfYear } } }),
         ]);
 
         // RTOM table: "pending" is what is open right now; "completed" and "returned" are this year, so every column
@@ -266,7 +266,7 @@ export class ServiceOrderDashboardService {
             }),
             prisma.serviceOrder.groupBy({
                 by: ['opmcId'],
-                where: { ...whereClause, sltsStatus: 'RETURN', statusDate: { gte: firstDayOfYear, lte: lastDayOfYear } },
+                where: { ...whereClause, sltsStatus: 'RETURN', returnedAt: { gte: firstDayOfYear, lte: lastDayOfYear } },
                 _count: { _all: true },
             }),
         ]);
@@ -315,7 +315,7 @@ export class ServiceOrderDashboardService {
                 prisma.serviceOrder.count({ where: { ...monthlyWhere } }),
                 prisma.serviceOrder.count({ where: { ...whereClause, ...financialCompletionWhere, completedDate: { gte: firstDayOfMonth, lte: lastDayOfMonth } } }),
                 prisma.serviceOrder.count({ where: { ...whereClause, ...openWhere, receivedDate: { gte: firstDayOfMonth, lte: lastDayOfMonth } } }),
-                prisma.serviceOrder.count({ where: { ...whereClause, sltsStatus: 'RETURN', statusDate: { gte: firstDayOfMonth, lte: lastDayOfMonth } } }),
+                prisma.serviceOrder.count({ where: { ...whereClause, sltsStatus: 'RETURN', returnedAt: { gte: firstDayOfMonth, lte: lastDayOfMonth } } }),
             ]).then(([total, completed, pending, returned]) => [
                 { sltsStatus: 'TOTAL', _count: { _all: total } },
                 { sltsStatus: 'COMPLETED', _count: { _all: completed } },

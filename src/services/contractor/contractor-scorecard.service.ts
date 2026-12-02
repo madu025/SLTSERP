@@ -55,7 +55,7 @@ export class ContractorScorecardService {
             prisma.$queryRawUnsafe<{ cid: string | null; m: string; n: bigint | number }[]>(
                 `SELECT so."contractorId"::text AS cid, to_char(so."statusDate", 'YYYY-MM') AS m, count(*) AS n
                  FROM "ServiceOrder" so
-                 WHERE so."sltsStatus"::text = 'RETURN' AND so."statusDate" >= $1::timestamptz AND so."statusDate" <= $2::timestamptz
+                 WHERE so."sltsStatus"::text = 'RETURN' AND so."returnedAt" >= $1::timestamptz AND so."returnedAt" <= $2::timestamptz
                    AND ($3::uuid[] IS NULL OR so."opmcId" = ANY($3::uuid[]))
                  GROUP BY 1, 2`,
                 from, to, scope,

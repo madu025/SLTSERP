@@ -32,7 +32,7 @@ export class OpsScoreboardService {
         const [returnRows, projectRows] = await Promise.all([
             prisma.$queryRawUnsafe<{ rtom: string | null; n: bigint | number }[]>(
                 `SELECT so."rtom", count(*) AS n FROM "ServiceOrder" so
-                 WHERE so."sltsStatus"::text = 'RETURN' AND so."statusDate" >= $1::timestamptz AND so."statusDate" <= $2::timestamptz
+                 WHERE so."sltsStatus"::text = 'RETURN' AND so."returnedAt" >= $1::timestamptz AND so."returnedAt" <= $2::timestamptz
                    AND ($3::uuid[] IS NULL OR so."opmcId" = ANY($3::uuid[])) GROUP BY 1`,
                 from, now, scopeArr,
             ),

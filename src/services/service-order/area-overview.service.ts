@@ -55,7 +55,7 @@ export class AreaOverviewService {
             prisma.oPMC.findMany({ where: { id: { in: allScope } }, select: { rtom: true, name: true }, orderBy: { rtom: 'asc' } }),
             prisma.serviceOrder.groupBy({ by: ['contractorId'], where: { ...area, sltsStatus: { in: [...IN_HAND] }, status: { notIn: ['COMPLETED', 'INSTALL_CLOSED', 'RETURN', 'DISAPPEARED'] } }, _count: { _all: true }, _min: { receivedDate: true } }),
             prisma.serviceOrder.groupBy({ by: ['contractorId'], where: { ...area, sltsStatus: { in: [...FINISHED] }, completedDate: { gte: from, lt: to } }, _count: { _all: true } }),
-            prisma.serviceOrder.groupBy({ by: ['contractorId', 'returnReason'], where: { ...area, sltsStatus: 'RETURN', completedDate: { gte: from, lt: to } }, _count: { _all: true } }),
+            prisma.serviceOrder.groupBy({ by: ['contractorId', 'returnReason'], where: { ...area, sltsStatus: 'RETURN', returnedAt: { gte: from, lt: to } }, _count: { _all: true } }),
             // Orders completed in the month within the target days of being received, per contractor (orders with a missing or impossible date are left out).
             prisma.$queryRaw<Array<{ cid: string; total: number; within: number }>>(Prisma.sql`
                 select s."contractorId"::text as cid, count(*)::int as total,

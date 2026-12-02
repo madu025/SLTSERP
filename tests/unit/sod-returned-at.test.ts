@@ -37,3 +37,21 @@ test('the Return list buckets by returnedAt first, and shows it as the Return Da
     assert.match(src, /primaryOrderBy = \{ returnedAt: \{ sort: 'desc', nulls: 'last' \} \}/);
     assert.match(src, /completedDate: item\.returnedAt \?\? item\.completedDate \?\? item\.statusDate/);
 });
+
+test('every figure that counts returns by a date uses returnedAt, not the portal statusDate or the cleared completedDate', () => {
+    const files = [
+        'src/lib/stats.service.ts',
+        'src/services/contractor/contractor-scorecard.service.ts',
+        'src/services/service-order/ops-scoreboard.service.ts',
+        'src/services/service-order/sod-performance.service.ts',
+        'src/services/service-order/area-overview.service.ts',
+        'src/services/service-order/sod-dashboard.service.ts',
+        'src/services/automation/index.ts',
+    ];
+    for (const f of files) {
+        const src = readFileSync(f, 'utf8');
+        assert.match(src, /returnedAt/, `${f} should count returns by returnedAt`);
+        assert.doesNotMatch(src, /'RETURN'[^\n]{0,60}statusDate: \{ gte/, `${f} still counts returns by statusDate`);
+        assert.doesNotMatch(src, /"sltsStatus"::text = 'RETURN' AND so\."statusDate"/, `${f} still counts returns by statusDate (SQL)`);
+    }
+});

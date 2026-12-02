@@ -107,7 +107,7 @@ export class AutomationService {
 
         const [completed, returned] = await Promise.all([
             ServiceOrderRepository.count({ where: { sltsStatus: 'COMPLETED', completedDate: { gte: start, lte: end } } }),
-            ServiceOrderRepository.count({ where: { sltsStatus: 'RETURN', updatedAt: { gte: start, lte: end } } })
+            ServiceOrderRepository.count({ where: { sltsStatus: 'RETURN', returnedAt: { gte: start, lte: end } } })
         ]);
 
         await NotificationService.notifyByAudience({
