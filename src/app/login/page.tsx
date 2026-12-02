@@ -44,7 +44,17 @@ function LoginContent() {
   const searchParams = useSearchParams();
 
   // Session expired banner (set by global 401 interceptor in SessionManager)
-  const sessionExpired = searchParams.get('session') === 'expired';
+  // The interceptor now sends people to the plain /login and leaves a one-time flag; ?session=expired from older links still works.
+  const [sessionEnded, setSessionEnded] = useState(false);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('login_notice') === 'session-ended') {
+        setSessionEnded(true);
+        localStorage.removeItem('login_notice');
+      }
+    } catch { /* storage blocked */ }
+  }, []);
+  const sessionExpired = searchParams.get('session') === 'expired' || sessionEnded;
   // Sanitize callbackUrl: internal paths only (no open redirects), and never
   // '/' — the root route is a session-aware gateway, not a page to return to.
   const rawCallback = searchParams.get('callbackUrl') || null;

@@ -87,4 +87,6 @@ ENV HOSTNAME "0.0.0.0"
 HEALTHCHECK --interval=60s --timeout=10s --start-period=120s --retries=3 CMD node -e "fetch('http://127.0.0.1:3000/api/health/live').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
 ENTRYPOINT ["./docker-entrypoint.sh"]
-CMD ["node", "server.js"]
+# Header limit 64 KB (Node's default is 16 KB): a browser carrying more than 16 KB of cookies, e.g. from other sites on the same parent
+# domain, got "Bad Request" (431) even on /login, and could not sign in. The flag is on the command line so no env setting overrides it.
+CMD ["node", "--max-http-header-size=65536", "server.js"]

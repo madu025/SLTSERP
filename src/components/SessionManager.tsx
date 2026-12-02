@@ -82,8 +82,9 @@ export default function SessionManager() {
                         const hadSession = !!localStorage.getItem('token');
                         console.warn('[SESSION-MANAGER] 401 intercepted, refresh failed — redirecting to login');
                         const isContractor = window.location.pathname.startsWith('/contractor');
-                        const sessionParam = hadSession ? '?session=expired' : '';
-                        const targetLogin = isContractor ? `/contractor/login${sessionParam}` : `/login${sessionParam}`;
+                        // Plain /login, not /login?session=expired: the message travels in a one-time flag the login page reads and removes
+                        if (hadSession) { try { localStorage.setItem('login_notice', 'session-ended'); } catch { /* storage blocked: no message */ } }
+                        const targetLogin = isContractor ? '/contractor/login' : '/login';
                         performClientLogout(targetLogin);
                         return new Promise(() => {});
                     }
