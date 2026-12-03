@@ -86,11 +86,10 @@ export function SODMaterialMatrixGrid({
 
     return (
         <div className="space-y-2">
-            {sltLoaded && (
-                <p className={cn("rounded border px-2.5 py-1.5 text-xs", sltReceivedAt ? "border-amber-300 bg-amber-50 text-amber-950" : "border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300")}>
-                    {sltReceivedAt
-                        ? <>SLT data received on {new Date(sltReceivedAt).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}. It is shown under each item as &quot;SLT&quot;; enter what was actually used.</>
-                        : <>No SLT data has been received for this order yet.</>}
+            {/* only when SLT sent something: an empty notice beside Material sync (i-Shamp, another source) confused */}
+            {sltLoaded && sltReceivedAt && (
+                <p className="rounded border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-950">
+                    SLT data received on {new Date(sltReceivedAt).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}. It is shown under each item as &quot;SLT&quot;; enter what was actually used.
                 </p>
             )}
 

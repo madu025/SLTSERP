@@ -594,7 +594,7 @@ export function OrderSheetMode({
                                                         ? "bg-emerald-600 text-white shadow-sm"
                                                         : "text-slate-400"
                                                 )}>
-                                                    {isRowPopulated ? `✓ ${rIdx + 1}` : rIdx + 1}
+                                                    {rIdx + 1}
                                                 </span>
                                             </td>
                                             <td className="p-1 border-r border-slate-200 dark:border-slate-800">
