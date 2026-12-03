@@ -130,7 +130,7 @@ export class AdminSystemService {
         let intervalMs = intervalMinutes * 60 * 1000;
         let staleAfterMs = intervalMs * 1.5;
 
-        // The live worklist sweep runs on its own clock every 5 minutes and never writes lastSyncTriggered (only the old
+        // The live worklist sweep runs on its own clock every 3 minutes and never writes lastSyncTriggered (only the old
         // "queue every OPMC" job did), so the badge showed STALE all day while sweeps ran (2 Dec 2026). The last finished
         // sweep in the sync log is the real "last sync"; a pass of all RTOMs takes about 90 s, so 3 windows (15 min) without
         // one finished sweep is stale.
@@ -142,7 +142,7 @@ export class AdminSystemService {
         if (lastSweep?.finishedAt && lastSweep.finishedAt.getTime() > lastSyncDate.getTime()) {
             lastSyncDate = lastSweep.finishedAt;
             lastSync = lastSweep.finishedAt.toISOString();
-            intervalMs = 5 * 60 * 1000;
+            intervalMs = 3 * 60 * 1000;
             staleAfterMs = 15 * 60 * 1000;
         }
         const nextSyncDate = new Date(lastSyncDate.getTime() + intervalMs);

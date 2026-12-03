@@ -76,7 +76,9 @@ const JOB_HANDLERS: Record<SyncJobType, (job: Job<SyncJobData>) => Promise<unkno
             // not this one was ours to run and whether or not it threw, so neither a refused duplicate
             // nor a repeated failure can end the self-chaining sweep.
             try {
-                await ServiceOrderService.rescheduleRtomSweep(opmcId, rtom, windowMs, slotMs);
+                // The next hop always uses the current window, not the one stored on this job: otherwise a chain
+                // queued before a cadence change keeps the old cadence beside the new one.
+                await ServiceOrderService.rescheduleRtomSweep(opmcId, rtom, undefined, slotMs);
             } catch (rescheduleErr) {
                 console.error(`[SOD-SYNC-WORKER] RTOM sweep re-seed failed for ${rtom}:`, rescheduleErr);
             }

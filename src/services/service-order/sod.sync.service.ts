@@ -87,8 +87,8 @@ interface TickCadenceReport {
 }
 
 export class SODSyncService {
-    /** Per-RTOM live-worklist refresh window - equals the internal sync clock's tick (5 minutes since 1 Dec 2026). */
-    static readonly RTOM_SWEEP_WINDOW_MS = 5 * 60 * 1000;
+    /** Per-RTOM live-worklist refresh window - equals the internal sync clock's tick (3 minutes since 3 Dec 2026). */
+    static readonly RTOM_SWEEP_WINDOW_MS = 3 * 60 * 1000;
     /** An order off the worklist is looked up in the i-Shamp search at most once in this time. */
     static readonly PORTAL_SEARCH_RECHECK_MS = 60 * 60 * 1000;
 

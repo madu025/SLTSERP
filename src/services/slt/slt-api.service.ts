@@ -197,9 +197,11 @@ export class SLTApiService {
     }
 
     async fetchServiceOrders(rtom: string): Promise<SLTServiceOrderData[]> {
+        // serviceportal first (measured 3 Dec 2026): the same rows and values in 30-45% less time (R-JA 29 s against 54 s)
+        // because it does not repeat every value under a numbered key. ishamp stays as the fallback.
         const endpoints = [
-            `https://ishamp.slt.lk/iShamp/contr/dynamic_load?x=ftthpen&z=SLTS_${rtom}`,
             `https://serviceportal.slt.lk/iShamp/contr/dynamic_load?x=ftthpen&z=SLTS_${rtom}`,
+            `https://ishamp.slt.lk/iShamp/contr/dynamic_load?x=ftthpen&z=SLTS_${rtom}`,
             `https://serviceportal.slt.lk/iShamp/contr/dynamic_load.php?x=ftthpen&z=SLTS_${rtom}`
         ];
 
