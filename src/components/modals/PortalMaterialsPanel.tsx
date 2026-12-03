@@ -5,6 +5,7 @@ import { RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import PortalCompareTable from './order-action/PortalCompareTable';
+import { PORTAL_TO_ERP_ITEM } from '@/lib/portal-material';
 
 interface PortalMaterials {
     existing: Array<{ code: string; name: string; quantity: number; usageType: string }>;
@@ -28,7 +29,15 @@ interface PortalMaterials {
 
 const when = (value: string) => new Date(value).toLocaleString('en-GB', { timeZone: 'Asia/Colombo' });
 
-export default function PortalMaterialsPanel({ orderId }: { orderId: string }) {
+interface UsageLine {
+    quantity: number | string; usageType: string; serialNumber?: string | null;
+    item?: { code?: string; name?: string; unit?: string | null } | null;
+}
+
+// items the comparison already shows (used quantity, drop wire F1)
+const COMPARED_CODES = new Set([...Object.values(PORTAL_TO_ERP_ITEM), 'OSPFTA003']);
+
+export default function PortalMaterialsPanel({ orderId, usage = [] }: { orderId: string; usage?: UsageLine[] }) {
     const [data, setData] = useState<PortalMaterials | null>(null);
     const [loading, setLoading] = useState(true);
     const [syncing, setSyncing] = useState(false);
@@ -59,6 +68,11 @@ export default function PortalMaterialsPanel({ orderId }: { orderId: string }) {
 
     const materials = data?.items.filter((i) => !i.isWork) ?? [];
     const work = data?.items.filter((i) => i.isWork) ?? [];
+    // one table per fact: once material is saved, the comparison replaces the portal list
+    const compared = materials.length > 0 && (data?.saved?.length ?? 0) > 0;
+    const others = compared
+        ? usage.filter((u) => u.usageType === 'USED_G1' || u.usageType === 'WASTAGE' || !COMPARED_CODES.has(u.item?.code ?? ''))
+        : usage;
 
     return (
         <div className="space-y-4 text-slate-900">
@@ -80,7 +94,7 @@ export default function PortalMaterialsPanel({ orderId }: { orderId: string }) {
 
             {loading ? <p className="text-xs text-slate-600">Loading...</p> : !data?.fetchedAt ? (
                 <p className="text-xs text-slate-600">Not read from the portal yet.</p>
-            ) : materials.length === 0 ? (
+            ) : compared ? null : materials.length === 0 ? (
                 <p className="text-xs text-slate-600">The portal showed no material for this order.</p>
             ) : (
                 <table className="w-full text-xs border border-slate-200">
@@ -102,7 +116,7 @@ export default function PortalMaterialsPanel({ orderId }: { orderId: string }) {
                 </table>
             )}
 
-            {data && data.saved?.length > 0 && materials.length > 0 && (
+            {data && compared && (
                 <div className="space-y-1">
                     <h4 className="text-xs font-bold text-slate-900">i-Shamp against the saved ERP material</h4>
                     <PortalCompareTable lines={data.items} saved={data.saved} />
@@ -112,6 +126,28 @@ export default function PortalMaterialsPanel({ orderId }: { orderId: string }) {
                             {data.lastSave.reason && <> Reason for difference: <b>{data.lastSave.reason}</b></>}
                         </p>
                     )}
+                </div>
+            )}
+
+            {others.length > 0 && (
+                <div className="space-y-1">
+                    <h4 className="text-xs font-bold text-slate-900">{compared ? 'Other saved ERP material' : 'Saved ERP material'}</h4>
+                    <table className="w-full text-xs border border-slate-200">
+                        <thead>
+                            <tr className="text-left">
+                                {['Item', 'Type', 'Quantity'].map((h) => <th key={h} className="!bg-slate-100 !text-slate-900 p-2">{h}</th>)}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {others.map((u, i) => (
+                                <tr key={i} className="border-t border-slate-200 bg-white">
+                                    <td className="p-2">{u.item?.name ?? 'Unknown item'}<div className="font-mono text-slate-600">{u.item?.code}{u.serialNumber ? ` · SN ${u.serialNumber}` : ''}</div></td>
+                                    <td className="p-2">{({ USED: 'Used', USED_F1: 'Drop wire F1', USED_G1: 'Drop wire G1', WASTAGE: 'Wastage', PORTAL_SYNC: 'Portal sync' } as Record<string, string>)[u.usageType] ?? u.usageType}</td>
+                                    <td className="p-2 font-semibold">{Number(u.quantity)} {u.item?.unit ?? ''}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
                 </div>
             )}
 

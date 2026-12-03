@@ -11,16 +11,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DetailedServiceOrder, AuditItem } from "@/types/service-order";
 import {
     Activity,
-    AlertTriangle,
     Box,
     Camera,
     CheckCircle2,
     Clock,
-    Database,
     FileJson,
     History,
     Info,
-    Layers,
     Package,
     RefreshCw,
     RotateCcw,
@@ -36,27 +33,6 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn, formatSLTDateTime, formatSLTDate } from "@/lib/utils";
 import PortalMaterialsPanel from "./PortalMaterialsPanel";
 
-// Define the shape of the Bridge Data (Scraped Data)
-export interface BridgeData {
-    sltUser?: string;
-    activeTab?: string;
-    updatedAt?: string;
-    url?: string;
-    scrapedData?: {
-        teamDetails?: Record<string, string | number | boolean | null | undefined>;
-        selectedTeam?: string;
-        masterData?: Record<string, string | number | boolean | null | undefined>;
-        materialDetails?: {
-            ITEM?: string;
-            NAME?: string;
-            TYPE?: string;
-            CODE?: string;
-            QTY?: string | number;
-            QUANTITY?: string | number;
-        }[];
-    };
-}
-
 interface DetailModalProps {
     isOpen: boolean;
     onClose: () => void;
@@ -70,21 +46,17 @@ export default function DetailModal({ isOpen, onClose, selectedOrder }: DetailMo
     const [coreOrder, setCoreOrder] = useState<DetailedServiceOrder | null>(selectedOrder);
     const [isLoadingCore, setIsLoadingCore] = useState(false);
 
-    const [bridgeData, setBridgeData] = useState<BridgeData | null>(null);
-    const [isSyncing, setIsSyncing] = useState(false);
-
     const isReturnSod = (coreOrder?.sltsStatus || selectedOrder?.sltsStatus) === 'RETURN';
 
     // When the drawer opens on an order: back to the first tab and load the order. Keyed on the order number only: this effect also
-    // depended on the selected tab, so every tab click reset the tab to "Standard Details" at once (Work History and Smart Inspector
+    // depended on the selected tab, so every tab click reset the tab to "Standard Details" at once (the other tabs
     // could not be opened) and loaded the order again.
     const soNum = selectedOrder?.soNum;
     useEffect(() => {
         if (!isOpen || !soNum) return;
         let cancelled = false;
-        setActiveTab("details"); // Reset stale tab selection (e.g. hidden Smart Inspector)
+        setActiveTab("details"); // Reset stale tab selection
         setCoreOrder(selectedOrder); // Reset to prop first
-        setBridgeData(null);
         (async () => {
             setIsLoadingCore(true);
             try {
@@ -100,58 +72,6 @@ export default function DetailModal({ isOpen, onClose, selectedOrder }: DetailMo
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only when another order is opened, not on every parent render
     }, [isOpen, soNum]);
-
-    // Smart Inspector: the scraped portal data, loaded when that tab is opened
-    useEffect(() => {
-        if (!isOpen || !soNum || activeTab !== "inspector") return;
-        let cancelled = false;
-        (async () => {
-            try {
-                const res = await fetch(`/api/service-orders/bridge-data/${soNum}`);
-                const data = await res.json();
-                if (data.success && !cancelled) setBridgeData(data.data as BridgeData);
-            } catch (err) {
-                console.error("Bridge fetch error:", err);
-            }
-        })();
-        return () => { cancelled = true; };
-    }, [isOpen, soNum, activeTab]);
-
-    const handleSync = async () => {
-        if (!bridgeData || !coreOrder?.soNum) return;
-
-        setIsSyncing(true);
-        try {
-            const payload = {
-                ...bridgeData.scrapedData,
-                soNum: coreOrder.soNum,
-                currentUser: bridgeData.sltUser,
-                url: bridgeData.url,
-                activeTab: bridgeData.activeTab
-            };
-
-            const res = await fetch('/api/service-orders/bridge-sync', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-
-            const result = await res.json();
-            if (result.success) {
-                // Refresh core data after sync
-                const coreRes = await fetch(`/api/service-orders/core-data/${coreOrder.soNum}`);
-                const coreJson = await coreRes.json();
-                if (coreJson.success) setCoreOrder(coreJson.data as DetailedServiceOrder);
-            } else {
-                alert("Sync failed: " + result.message);
-            }
-        } catch (err) {
-            console.error("Sync error:", err);
-            alert("Sync failed. Check console for details.");
-        } finally {
-            setIsSyncing(false);
-        }
-    };
 
     // PRINT REPORT had no action at all: it prints the order's details and work history in a clean page of its own
     const printReport = () => {
@@ -227,7 +147,7 @@ ${history.length ? `<h2>Work History</h2><table><tr><th>Status</th><th>Date</th>
                                 Standard Details
                             </TabsTrigger>
                             <TabsTrigger value="portal-materials" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-amber-600 rounded-none px-0 h-12 font-bold text-xs uppercase tracking-widest text-slate-500 data-[state=active]:text-amber-800">
-                                Portal materials
+                                Materials
                             </TabsTrigger>
                             <TabsTrigger value="history" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-emerald-600 rounded-none px-0 h-12 font-bold text-xs uppercase tracking-widest text-slate-500 data-[state=active]:text-emerald-700">
                                 <GitBranch className="w-3.5 h-3.5 mr-2" />
@@ -236,12 +156,6 @@ ${history.length ? `<h2>Work History</h2><table><tr><th>Status</th><th>Date</th>
                                     <span className="ml-2 text-[9px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded font-black">{coreOrder.statusHistory.length}</span>
                                 )}
                             </TabsTrigger>
-                            {!isReturnSod && (
-                                <TabsTrigger value="inspector" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-indigo-600 rounded-none px-0 h-12 font-bold text-xs uppercase tracking-widest text-slate-500 data-[state=active]:text-indigo-600">
-                                    <Activity className="w-3.5 h-3.5 mr-2" />
-                                    Smart Inspector
-                                </TabsTrigger>
-                            )}
                         </TabsList>
                     </div>
 
@@ -258,7 +172,7 @@ ${history.length ? `<h2>Work History</h2><table><tr><th>Status</th><th>Date</th>
                                 <DetailItem icon={<Smartphone className="w-3.5 h-3.5" />} label="Voice Number" value={coreOrder?.voiceNumber} />
                                 <DetailItem icon={<Package className="w-3.5 h-3.5" />} label="Service Type" value={coreOrder?.serviceType} />
                                 <DetailItem icon={<Box className="w-3.5 h-3.5" />} label="DP" value={coreOrder?.dp} />
-                                <DetailItem icon={<Activity className="w-3.5 h-3.5" />} label="Status" value={coreOrder?.status} />
+                                {coreOrder?.status !== coreOrder?.sltsStatus && <DetailItem icon={<Activity className="w-3.5 h-3.5" />} label="Status" value={coreOrder?.status} />}
                                 <DetailItem icon={<FileJson className="w-3.5 h-3.5" />} label="Order Type" value={coreOrder?.orderType} />
                                 <DetailItem icon={<Package className="w-3.5 h-3.5" />} label="Package" value={coreOrder?.package} />
                                 <DetailItem icon={<Smartphone className="w-3.5 h-3.5" />} label="Tech Contact" value={coreOrder?.techContact} />
@@ -314,63 +228,9 @@ ${history.length ? `<h2>Work History</h2><table><tr><th>Status</th><th>Date</th>
                                     </div>
                                 )}
 
-                                {((coreOrder?.commentsHistory && coreOrder.commentsHistory.length > 0) || coreOrder?.comments) && (
-                                    <div className="md:col-span-2 lg:col-span-3 space-y-3">
-                                        <div className="flex items-center gap-2 mb-1">
-                                            <MessageSquare className="w-3.5 h-3.5 text-amber-600" />
-                                            <h3 className="text-[10px] font-black text-slate-900 uppercase tracking-widest">Comment Logs & History</h3>
-                                        </div>
-                                        
-                                        <div className="space-y-2">
-                                            {/* Historical Comments */}
-                                            {coreOrder?.commentsHistory?.map((c) => (
-                                                <div key={c.id} className="p-3 bg-amber-50/50 border border-amber-100 rounded-xl relative group">
-                                                    <div className="flex justify-between items-start mb-1">
-                                                         <span className="text-[9px] font-black text-amber-700 bg-amber-100/50 px-1.5 py-0.5 rounded uppercase tracking-tighter">
-                                                             {c.author?.name || 'System Auto'}
-                                                         </span>
-                                                         <span className="text-[9px] font-mono text-slate-400 font-bold">
-                                                             {new Date(c.createdAt).toLocaleDateString('en-GB')} {new Date(c.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                                                         </span>
-                                                     </div>
-                                                     <p className="text-[11px] text-slate-700 font-medium leading-relaxed whitespace-pre-wrap">
-                                                         {c.comment}
-                                                     </p>
-                                                </div>
-                                            ))}
-
-                                            {/* Fallback/Legacy main comment field (if not redundant) */}
-                                            {coreOrder?.comments && (!coreOrder.commentsHistory || !coreOrder.commentsHistory.some(h => h.comment === coreOrder.comments)) && (
-                                                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-                                                    <div className="flex justify-between items-start mb-1">
-                                                         <span className="text-[9px] font-black text-slate-400 uppercase tracking-tighter">Legacy/System Note</span>
-                                                     </div>
-                                                     <p className="text-[11px] text-slate-600 font-medium italic">{coreOrder.comments}</p>
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
-                                )}
-
-                                {/* NEW: Serials Display in Standard View */}
-                                {(coreOrder?.ontSerialNumber || coreOrder?.dpDetails || coreOrder?.iptvSerialNumbers) && (
-                                    <div className="md:col-span-2 lg:col-span-3 grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 bg-slate-900 rounded-xl border border-slate-800 text-white">
-                                        <div>
-                                            <label className="text-[9px] font-black text-slate-500 uppercase block mb-1">ONT Serial Number</label>
-                                            <p className="text-xs font-mono font-bold text-emerald-400">{coreOrder.ontSerialNumber || 'N/A'}</p>
-                                        </div>
-                                        <div>
-                                            <label className="text-[9px] font-black text-slate-500 uppercase block mb-1">IPTV Serials</label>
-                                            <p className="text-xs font-mono font-bold text-blue-400">{coreOrder.iptvSerialNumbers || 'N/A'}</p>
-                                        </div>
-                                        <div>
-                                            <label className="text-[9px] font-black text-slate-500 uppercase block mb-1">DP Details</label>
-                                            <p className="text-xs font-bold text-slate-300">{coreOrder.dpDetails || 'N/A'}</p>
-                                        </div>
-                                    </div>
-                                )}
-
-                                {/* Material Usage moved to Smart Inspector tab to avoid duplication */}
+                                {coreOrder?.ontSerialNumber && <DetailItem icon={<Smartphone className="w-3.5 h-3.5" />} label="ONT Serial Number" value={coreOrder.ontSerialNumber} isMono />}
+                                {coreOrder?.iptvSerialNumbers && <DetailItem icon={<Smartphone className="w-3.5 h-3.5" />} label="IPTV Serials" value={String(coreOrder.iptvSerialNumbers)} isMono />}
+                                {coreOrder?.dpDetails && coreOrder.dpDetails !== coreOrder.dp && <DetailItem icon={<Box className="w-3.5 h-3.5" />} label="DP Details" value={coreOrder.dpDetails} />}
 
                                 {/* NEW: Forensic Audit Summary in Standard View */}
                                 {coreOrder?.forensicAudit && !isReturnSod && (
@@ -395,10 +255,37 @@ ${history.length ? `<h2>Work History</h2><table><tr><th>Status</th><th>Date</th>
                                                     </Badge>
                                                 </div>
                                             </div>
-                                            <Button variant="outline" size="sm" onClick={() => setActiveTab('inspector')} className="h-7 text-[10px] font-black uppercase border-slate-300 hover:bg-slate-100">
-                                                View Full Report
-                                            </Button>
                                         </div>
+                                        {!!coreOrder.forensicAudit?.auditData?.length && (
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-4">
+                                                <AuditGridCategory
+                                                    title="Category A: Drop Wire & FDP"
+                                                    items={coreOrder.forensicAudit.auditData}
+                                                    filter={['dw', 'fdp', 'wire', 'card', 'label', 'brand']}
+                                                />
+                                                <AuditGridCategory
+                                                    title="Category B: Rosette & Premise"
+                                                    items={coreOrder.forensicAudit.auditData}
+                                                    filter={['rosette', 'power', 'premise', 'hook', 'outside']}
+                                                />
+                                                <AuditGridCategory
+                                                    title="Category C: ONT & Performance"
+                                                    items={coreOrder.forensicAudit.auditData}
+                                                    filter={['ont', 'rear', 'wiring', 'wifi', 'strength', 'speed']}
+                                                />
+                                                <AuditGridCategory
+                                                    title="Category D: Pole Infographics"
+                                                    items={coreOrder.forensicAudit.auditData}
+                                                    filter={['pole', 'l-hook', 'span', 'path', 'sketch', 'upper', 'lower']}
+                                                />
+                                                <AuditGridCategory
+                                                    title="Category E: Team & Feedback"
+                                                    items={coreOrder.forensicAudit.auditData}
+                                                    filter={['customer', 'feedback', 'request', 'team', 'additional']}
+                                                    isFullWidth
+                                                />
+                                            </div>
+                                        )}
                                     </div>
                                 )}
                             </div>
@@ -406,7 +293,7 @@ ${history.length ? `<h2>Work History</h2><table><tr><th>Status</th><th>Date</th>
 
                         {/* Tab 2: Work History (Status Timeline) */}
                         <TabsContent value="portal-materials" className="p-6 m-0 outline-none">
-                            {selectedOrder?.id && <PortalMaterialsPanel orderId={selectedOrder.id} />}
+                            {selectedOrder?.id && <PortalMaterialsPanel orderId={selectedOrder.id} usage={coreOrder?.materialUsage ?? []} />}
                         </TabsContent>
 
                         <TabsContent value="history" className="p-6 m-0 outline-none">
@@ -445,7 +332,8 @@ ${history.length ? `<h2>Work History</h2><table><tr><th>Status</th><th>Date</th>
                                             ))}
                                         </div>
                                     </div>
-                                ) : coreOrder?.comments && (
+                                ) : null}
+                                {coreOrder?.comments && !coreOrder.commentsHistory?.some((h) => h.comment === coreOrder.comments) && (
                                     <div className="p-4 bg-amber-50 rounded-xl border border-amber-100 flex items-start gap-3 mb-6">
                                         <Info className="w-4 h-4 text-amber-500 mt-0.5" />
                                         <div>
@@ -566,253 +454,10 @@ ${history.length ? `<h2>Work History</h2><table><tr><th>Status</th><th>Date</th>
                             </div>
                         </TabsContent>
 
-                        {/* Tab 3: Smart Inspector — hidden for RETURN SODs (forensic tooling irrelevant) */}
-                        {!isReturnSod && (
-                        <TabsContent value="inspector" className="p-0 m-0 outline-none min-h-[500px] bg-slate-50/50">
-                            <div className="p-6 space-y-8 animate-in fade-in duration-300">
-
-                                <div className="flex items-center justify-between border-b border-indigo-100 pb-4">
-                                    <div className="flex items-center gap-2">
-                                        <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white shadow-sm shadow-indigo-200">
-                                            <Activity className="w-4 h-4" />
-                                        </div>
-                                        <div>
-                                            <h2 className="text-sm font-black uppercase text-slate-800 tracking-tight leading-none">Intelligence Inspector</h2>
-                                            <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mt-1">Portal Bridge Analysis</p>
-                                        </div>
-                                    </div>
-                                    <Button
-                                        onClick={handleSync}
-                                        disabled={isSyncing || !bridgeData}
-                                        className="h-8 text-[10px] font-black uppercase bg-indigo-600 hover:bg-indigo-700 text-white gap-2 shadow-sm"
-                                    >
-                                        {isSyncing ? <RefreshCw className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
-                                        Sync & Persist Data
-                                    </Button>
-                                </div>
-
-                                {/* Core Information Grid (Mimics Smart View) */}
-                                <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
-                                    <div className="flex flex-col p-3 rounded-lg border border-slate-200 bg-white shadow-sm">
-                                        <span className="text-[10px] uppercase font-black text-slate-400 mb-1">SO Number</span>
-                                        <span className="text-xs font-black text-blue-600 tracking-tight">{coreOrder?.soNum || "N/A"}</span>
-                                    </div>
-                                    <div className="flex flex-col p-3 rounded-lg border border-slate-200 bg-white shadow-sm">
-                                        <span className="text-[10px] uppercase font-black text-slate-400 mb-1">Portal User</span>
-                                        <span className="text-xs font-bold text-slate-800">{bridgeData?.sltUser || "N/A"}</span>
-                                    </div>
-                                    <div className="flex flex-col p-3 rounded-lg border border-slate-200 bg-white shadow-sm">
-                                        <span className="text-[10px] uppercase font-black text-slate-400 mb-1">Active Tab</span>
-                                        <span className="text-xs font-bold text-slate-800 uppercase">{bridgeData?.activeTab || "N/A"}</span>
-                                    </div>
-                                    <div className="flex flex-col p-3 rounded-lg border border-slate-200 bg-white shadow-sm">
-                                        <span className="text-[10px] uppercase font-black text-slate-400 mb-1">Selected Team</span>
-                                        <span className="text-xs font-bold text-blue-600">{bridgeData?.scrapedData?.teamDetails?.['SELECTED TEAM'] || coreOrder?.team?.name || coreOrder?.directTeam || "NOT SELECTED"}</span>
-                                    </div>
-                                    <div className="flex flex-col p-3 rounded-lg border border-slate-200 bg-white shadow-sm">
-                                        <span className="text-[10px] uppercase font-black text-slate-400 mb-1">ONT Serial</span>
-                                        <span className="text-xs font-bold text-purple-600 font-mono tracking-tighter">
-                                            {coreOrder?.ontSerialNumber || bridgeData?.scrapedData?.masterData?.['ONT_ROUTER_SERIAL_NUMBER'] || bridgeData?.scrapedData?.masterData?.['ONT_ROUTER_SERIAL_NUMBER_'] || "PENDING"}
-                                        </span>
-                                    </div>
-                                    <div className="flex flex-col p-3 rounded-lg border border-slate-200 bg-white shadow-sm">
-                                        <span className="text-[10px] uppercase font-black text-slate-400 mb-1">Portal S-VAL</span>
-                                        <span className="text-xs font-bold text-slate-700 font-mono">
-                                            {bridgeData?.scrapedData?.masterData?.['STATUS VALUE'] || bridgeData?.scrapedData?.masterData?.['SVAL_HIDDEN'] || "101000"}
-                                        </span>
-                                    </div>
-
-                                    {/* IPTV Extractions (Dynamic) */}
-                                    {(() => {
-                                        const master = bridgeData?.scrapedData?.masterData || {};
-                                        const iptvKeys = Object.keys(master).filter(k => k.toLowerCase().includes('iptv_cpe_serial_number') || k.toLowerCase().includes('stb_serial'));
-
-                                        if (iptvKeys.length > 0) {
-                                            return iptvKeys.map((k, i) => (
-                                                <div key={i} className="flex flex-col p-3 rounded-lg border border-slate-200 bg-white shadow-sm">
-                                                    <span className="text-[10px] uppercase font-black text-slate-400 mb-1">{k.replace(/_HIDDEN/g, '').replace(/_/g, ' ')}</span>
-                                                    <span className="text-xs font-bold text-purple-600 font-mono tracking-tighter">{String(master[k])}</span>
-                                                </div>
-                                            ));
-                                        }
-
-                                        // Fallback to core order if no bridge data
-                                        const coreIptv = coreOrder?.iptvSerialNumbers ? (Array.isArray(coreOrder.iptvSerialNumbers) ? coreOrder.iptvSerialNumbers : [coreOrder.iptvSerialNumbers]) : [];
-                                        return coreIptv.map((s, i) => (
-                                            <div key={i} className="flex flex-col p-3 rounded-lg border border-slate-200 bg-white shadow-sm">
-                                                <span className="text-[10px] uppercase font-black text-slate-400 mb-1">IPTV CPE Serial {i + 1}</span>
-                                                <span className="text-xs font-bold text-purple-600 font-mono tracking-tighter">{s}</span>
-                                            </div>
-                                        ));
-                                    })()}
-
-                                    <div className="flex flex-col p-3 rounded-lg border border-emerald-100 bg-emerald-50/50 shadow-sm">
-                                        <span className="text-[10px] uppercase font-black text-emerald-600/60 mb-1">Voice Test Audit</span>
-                                        <span className="text-[10px] font-black text-emerald-600 bg-white px-2 py-0.5 rounded border border-emerald-100 w-fit">
-                                            {coreOrder?.forensicAudit?.voiceTestStatus === 'PASS' ? '✅ TEST PASSED' : '⌛ NOT TESTED'}
-                                        </span>
-                                    </div>
-                                </div>
-
-                                {/* High-Priority Forensic Warnings */}
-                                {(() => {
-                                    const warnings: string[] = [];
-                                    const master = bridgeData?.scrapedData?.masterData || {};
-
-                                    if (master['POLES'] === 'NUMBER OF POLES') warnings.push("Poles count field is still at default placeholder.");
-
-                                    Object.entries(master).forEach(([k, v]) => {
-                                        if (typeof v === 'string' && v.includes('SELECT MATERIAL')) {
-                                            warnings.push(`${k.replace('_HIDDEN', '').replace(/_/g, ' ')} selection is missing!`);
-                                        }
-                                    });
-
-                                    if (warnings.length === 0) return null;
-
-                                    return (
-                                        <div className="space-y-3">
-                                            <span className="text-[10px] uppercase font-black text-rose-500 flex items-center gap-2">
-                                                <AlertTriangle className="w-3.5 h-3.5" /> High-Priority Issues ({warnings.length})
-                                            </span>
-                                            <div className="p-4 bg-rose-50 border border-rose-100 rounded-xl space-y-2">
-                                                {warnings.map((w, i) => (
-                                                    <div key={i} className="flex items-start gap-2 text-[11px] font-bold text-rose-700">
-                                                        <div className="w-1.5 h-1.5 rounded-full bg-rose-500 mt-1 flex-shrink-0" />
-                                                        {w}
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    );
-                                })()}
-
-                                <div className="space-y-3">
-                                    <div className="flex items-center justify-between">
-                                        <span className="text-[10px] uppercase font-black text-slate-400 flex items-center gap-2 font-mono">
-                                            <Database className="w-3.5 h-3.5 text-amber-500" /> Unified Material Usage
-                                        </span>
-                                        <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Action Modal Sync: Active</span>
-                                    </div>
-
-                                    <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
-                                        <div className="overflow-x-auto">
-                                            <table className="w-full text-[11px]">
-                                                <thead>
-                                                    <tr className="bg-slate-50 border-b border-slate-100">
-                                                        <th className="px-5 py-2 text-left text-[9px] font-black text-slate-400 uppercase tracking-widest">Material Item</th>
-                                                        <th className="px-5 py-2 text-left text-[9px] font-black text-slate-400 uppercase tracking-widest">Type</th>
-                                                        <th className="px-5 py-2 text-right text-[9px] font-black text-slate-400 uppercase tracking-widest">Quantity</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody className="divide-y divide-slate-100">
-                                                    {coreOrder?.materialUsage && coreOrder.materialUsage.length > 0 ? (
-                                                        coreOrder.materialUsage.map((usage, i) => (
-                                                            <tr key={usage.itemId + i} className="hover:bg-slate-50/50 transition-colors">
-                                                                <td className="px-5 py-3">
-                                                                    <div className="flex flex-col">
-                                                                        <span className="font-bold text-slate-800">{usage.item?.name || 'Unknown Item'}</span>
-                                                                        <span className="text-[9px] font-mono text-slate-400 uppercase">{usage.item?.code || 'NO-CODE'} {usage.serialNumber ? `• SN: ${usage.serialNumber}` : ''}</span>
-                                                                    </div>
-                                                                </td>
-                                                                <td className="px-5 py-3">
-                                                                    <Badge variant="outline" className={cn(
-                                                                        "text-[8px] font-black uppercase px-1.5 py-0 border-none",
-                                                                        usage.usageType === 'PORTAL_SYNC' ? "bg-amber-50 text-amber-600" : "bg-blue-50 text-blue-600"
-                                                                    )}>
-                                                                        {usage.usageType === 'PORTAL_SYNC' ? 'Portal Sync' : usage.usageType}
-                                                                    </Badge>
-                                                                </td>
-                                                                <td className="px-5 py-3 text-right">
-                                                                    <span className="font-black text-slate-900">{usage.quantity}</span>
-                                                                    <span className="ml-1 text-[9px] font-bold text-slate-400 uppercase">{usage.item?.unit || 'Nos'}</span>
-                                                                </td>
-                                                            </tr>
-                                                        ))
-                                                    ) : (
-                                                        <>
-                                                            {/* Fallback to live bridge data if nothing persisted yet */}
-                                                            {bridgeData?.scrapedData?.materialDetails && bridgeData.scrapedData.materialDetails.length > 0 ? (
-                                                                bridgeData.scrapedData.materialDetails.map((mat, i) => (
-                                                                    <tr key={i} className="hover:bg-amber-50/10 transition-colors bg-amber-50/5">
-                                                                        <td className="px-5 py-3 font-bold text-slate-700">
-                                                                            {mat.NAME || mat.ITEM || 'Portal Material'}
-                                                                            <span className="block text-[8px] text-amber-500 uppercase font-black tracking-tighter mt-0.5">PENDING SYNC</span>
-                                                                        </td>
-                                                                        <td className="px-5 py-3">
-                                                                            <Badge variant="outline" className="text-[8px] font-black uppercase px-1.5 py-0 bg-white text-slate-400 border-slate-200">UNSAVED</Badge>
-                                                                        </td>
-                                                                        <td className="px-5 py-3 text-right">
-                                                                            <span className="font-black text-amber-600">{mat.QTY || mat.QUANTITY}</span>
-                                                                        </td>
-                                                                    </tr>
-                                                                ))
-                                                            ) : (
-                                                                <tr>
-                                                                    <td colSpan={3} className="px-5 py-8 text-center text-slate-400 italic font-medium">No materials captured from portal or added manually.</td>
-                                                                </tr>
-                                                            )}
-                                                        </>
-                                                    )}
-                                                </tbody>
-                                            </table>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                {/* Forensic Photo Audit View (Purple/Slate Theme) */}
-                                <div className="space-y-4">
-                                    <span className="text-[10px] uppercase font-black text-slate-400 flex items-center gap-2 font-mono">
-                                        <Layers className="w-3.5 h-3.5 text-purple-500" /> Forensic Photo Audit Intelligence
-                                    </span>
-
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                        {coreOrder?.forensicAudit?.auditData && coreOrder.forensicAudit.auditData.length > 0 ? (
-                                            <>
-                                                <AuditGridCategory
-                                                    title="Category A: Drop Wire & FDP"
-                                                    items={coreOrder.forensicAudit.auditData}
-                                                    filter={['dw', 'fdp', 'wire', 'card', 'label', 'brand']}
-                                                />
-                                                <AuditGridCategory
-                                                    title="Category B: Rosette & Premise"
-                                                    items={coreOrder.forensicAudit.auditData}
-                                                    filter={['rosette', 'power', 'premise', 'hook', 'outside']}
-                                                />
-                                                <AuditGridCategory
-                                                    title="Category C: ONT & Performance"
-                                                    items={coreOrder.forensicAudit.auditData}
-                                                    filter={['ont', 'rear', 'wiring', 'wifi', 'strength', 'speed']}
-                                                />
-                                                <AuditGridCategory
-                                                    title="Category D: Pole Infographics"
-                                                    items={coreOrder.forensicAudit.auditData}
-                                                    filter={['pole', 'l-hook', 'span', 'path', 'sketch', 'upper', 'lower']}
-                                                />
-                                                <AuditGridCategory
-                                                    title="Category E: Team & Feedback"
-                                                    items={coreOrder.forensicAudit.auditData}
-                                                    filter={['customer', 'feedback', 'request', 'team', 'additional']}
-                                                    isFullWidth
-                                                />
-                                            </>
-                                        ) : (
-                                            <div className="col-span-full flex flex-col items-center justify-center py-10 bg-white rounded-xl border border-dashed border-slate-200">
-                                                <p className="text-xs text-slate-400 font-medium italic">No forensic audit data available.</p>
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
-                        </TabsContent>
-                        )}
-
                     </ScrollArea>
                 </Tabs>
 
-                <div className="p-5 border-t flex justify-between items-center bg-slate-50 dark:bg-slate-900/20 shrink-0">
-                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-tighter">
-                        SLT BRIDGE v4.5.3 • Forensic Capture Suite
-                    </p>
+                <div className="p-5 border-t flex justify-end items-center bg-slate-50 dark:bg-slate-900/20 shrink-0">
                     <div className="flex gap-2">
                         <Button onClick={onClose} variant="secondary" size="sm" className="h-8 text-xs font-bold">DISMISS</Button>
                         <Button onClick={printReport} variant="default" size="sm" className="h-8 text-xs font-bold bg-blue-600 hover:bg-blue-700">PRINT REPORT</Button>
