@@ -60,9 +60,11 @@ export const PORTAL_TO_ERP_ITEM: Readonly<Record<string, string>> = {
     'OSPWIR011': 'OSP-CC-CAB-INTNALTC-1X0.65MM',
     'UTP-TER': 'NWE-ACC-RJ45',
     'FTTH-DW': 'OSP-HC-CBL-DW',
-    // POLES section: 5.6 m seen on the portal; 6.7 m and 8 m follow the same naming
+    // POLES section: PL-C-5.6-CE and PL-C-6.7 (no suffix) seen on the portal; 8 m follows the same naming
     'PL-C-5.6-CE': 'OSP-POLE-5.6LL',
+    'PL-C-6.7': 'OSP-POLE-6.7LL',
     'PL-C-6.7-CE': 'OSP-POLE-6.7LL',
+    'PL-C-8': 'OSP-POLE-8MH',
     'PL-C-8-CE': 'OSP-POLE-8MH',
 };
 
