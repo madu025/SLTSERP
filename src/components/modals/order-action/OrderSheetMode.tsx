@@ -98,6 +98,9 @@ interface OrderSheetModeProps {
         handlePortalImport: () => void;
         handleMaterialSync?: () => void;
         portalLines?: PortalCompareLine[];
+        setMatrixExisting?: (key: string, existing: boolean) => void;
+        isMatrixExisting?: (key: string) => boolean;
+        setRowExisting?: (index: number, existing: boolean) => void;
         enteredMaterial?: Array<{ code: string; name: string; quantity: number; usageType: string }>;
         materialSyncing?: boolean;
         deviationReason?: string;
@@ -432,6 +435,8 @@ export function OrderSheetMode({
                         </label>
                         {matrixMode ? (
                             <SODMaterialMatrixGrid
+                                isExisting={controls.isMatrixExisting}
+                                onToggleExisting={controls.setMatrixExisting}
                                 matrixValues={state.matrixValues ?? {}}
                                 poleNumber={state.matrixPoleNumber ?? ""}
                                 onUpdateMatrixValue={(key: string, val: string) => controls.updateMatrixValue?.(key, val)}
@@ -541,6 +546,7 @@ export function OrderSheetMode({
                                     <th className="p-1.5 border-r border-slate-200 dark:border-slate-700 w-24 text-right bg-amber-50/50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300">Drop Wire G1 (m)</th>
                                     <th className="p-1.5 border-r border-slate-200 dark:border-slate-700 w-20 text-right">Wastage Qty</th>
                                     <th className="p-1.5 border-r border-slate-200 dark:border-slate-700">Serial Number</th>
+                                    <th className="p-1.5 w-16 text-center">Existing</th>
                                     <th className="p-1.5 w-8 text-center">Del</th>
                                 </tr>
                             </thead>
@@ -730,6 +736,11 @@ export function OrderSheetMode({
                                                     data-sheet-col={6}
                                                     onKeyDown={(e) => handleGridKeyDown(e, baseRowIndex, 6)}
                                                 />
+                                            </td>
+                                            <td className="p-1 text-center">
+                                                <input type="checkbox" aria-label="Existing material" className="h-4 w-4 accent-blue-700"
+                                                    checked={!!(row.existing?.usedQty || row.existing?.f1Qty || row.existing?.g1Qty)}
+                                                    onChange={(e) => controls.setRowExisting?.(rIdx, e.target.checked)} />
                                             </td>
                                             <td className="p-1 text-center">
                                                 <Button

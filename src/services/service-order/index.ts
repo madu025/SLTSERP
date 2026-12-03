@@ -425,7 +425,7 @@ export class ServiceOrderService {
         // History of what was saved, by whom. A failure here must not undo the save that already happened.
         if (materialByPerson) {
             const { SODPortalDeviationService } = await import('./sod-portal-deviation.service');
-            await SODPortalDeviationService.recordErpSave(id, userId!, data.materialDeviationReason)
+            await SODPortalDeviationService.recordErpSave(id, userId!, data.materialDeviationReason, data.existingMaterial)
                 .catch((err) => console.error('[SOD] Material history could not be recorded for', id, err));
         }
 

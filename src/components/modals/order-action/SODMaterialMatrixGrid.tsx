@@ -31,6 +31,9 @@ interface SODMaterialMatrixGridProps {
     sltLoaded?: boolean;
     /** the assumed opening balance rule is on: a quantity above the contractor's stock is accepted as material already held */
     assumedOpening?: boolean;
+    /** Existing = already at the premises: recorded, not taken from the contractor's stock */
+    isExisting?: (key: string) => boolean;
+    onToggleExisting?: (key: string, existing: boolean) => void;
 }
 
 const num = (v: string | undefined) => parseFloat(v || "0") || 0;
@@ -60,7 +63,9 @@ export function SODMaterialMatrixGrid({
     sltByCode,
     sltReceivedAt,
     sltLoaded = false,
-    assumedOpening = false
+    assumedOpening = false,
+    isExisting,
+    onToggleExisting
 }: SODMaterialMatrixGridProps) {
     const [query, setQuery] = useState("");
     const [onlyUsed, setOnlyUsed] = useState(false);
@@ -113,6 +118,7 @@ export function SODMaterialMatrixGrid({
                         <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
                             <th className="px-2.5 py-1.5">Item</th>
                             <th className="w-24 px-2 py-1.5 text-right">Used</th>
+                            <th className="w-16 px-2 py-1.5 text-center" title="Tick when the material was already there: recorded only, not counted">Existing</th>
                             <th className="w-24 px-2 py-1.5 text-right">Wastage</th>
                         </tr>
                     </thead>
@@ -125,7 +131,7 @@ export function SODMaterialMatrixGrid({
                         return (
                             <tbody key={cat.id}>
                                 <tr className="border-b border-slate-200 bg-slate-100/70 dark:border-slate-700 dark:bg-slate-800/60">
-                                    <th colSpan={3} className="px-2.5 py-1 text-left text-xs font-semibold text-slate-900 dark:text-slate-100">
+                                    <th colSpan={4} className="px-2.5 py-1 text-left text-xs font-semibold text-slate-900 dark:text-slate-100">
                                         {cat.label}
                                         {note && <span className="ml-2 font-normal text-slate-700 dark:text-slate-300">{note}</span>}
                                     </th>
@@ -140,7 +146,7 @@ export function SODMaterialMatrixGrid({
                                                         {summary.poleNumberMissing ? "Required when a pole is erected" : item.header}
                                                     </span>
                                                 </td>
-                                                <td colSpan={2} className="px-2 py-1">
+                                                <td colSpan={3} className="px-2 py-1">
                                                     <input value={poleNumber} onChange={(e) => onUpdatePoleNumber(e.target.value.toUpperCase())} placeholder={item.placeholder} aria-label={item.name}
                                                         className={cn("h-8 w-full rounded border px-2 font-mono text-sm uppercase", summary.poleNumberMissing ? "border-red-600 bg-red-50 dark:bg-red-950/40" : "border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900")} />
                                                 </td>
@@ -153,7 +159,8 @@ export function SODMaterialMatrixGrid({
                                     const used = num(value) > 0 || num(wastage) > 0;
                                     const stock = pick(stockByCode, item);
                                     const slt = pick(sltByCode, item);
-                                    const entered = num(value) + num(wastage);
+                                    const existing = !!isExisting?.(item.key);
+                                    const entered = (existing ? 0 : num(value)) + num(wastage);
                                     const over = contractorSelected && entered > 0 && (!stock || entered > stock.usable);
                                     return (
                                         <tr key={item.key} className={cn("border-b border-slate-100 dark:border-slate-800", used && "bg-blue-50/60 dark:bg-blue-950/30")}>
@@ -181,6 +188,12 @@ export function SODMaterialMatrixGrid({
                                                 <input type="number" min="0" step={item.step || "1"} inputMode="decimal" value={value} placeholder="0" aria-label={`${item.name} used`}
                                                     onFocus={(e) => e.target.select()} onChange={(e) => onUpdateMatrixValue(item.key, e.target.value)}
                                                     className={cn(cell, num(value) > 0 ? "border-blue-700 bg-white font-semibold text-slate-900 dark:bg-slate-950 dark:text-slate-100" : "border-slate-300 bg-white text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100")} />
+                                            </td>
+                                            <td className="px-2 py-1 text-center">
+                                                {item.usageType !== "WASTAGE" && (
+                                                    <input type="checkbox" checked={existing} disabled={!(num(value) > 0)} aria-label={`${item.name} existing`}
+                                                        onChange={(e) => onToggleExisting?.(item.key, e.target.checked)} className="h-4 w-4 accent-blue-700 disabled:opacity-40" />
+                                                )}
                                             </td>
                                             <td className="px-2 py-1 text-right">
                                                 {matrixItemAllowsWastage(item) ? (

@@ -88,7 +88,7 @@ test('i-Shamp against ERP: only portal items are compared, F1 not G1 or wastage;
     assert.equal(isPortalMaterialEligible({ completedDate: '2026-11-30T18:30:00Z' }), true);
 });
 
-test('existing material is never filled in or expected; re-used is', () => {
+test('existing material is filled as Existing and never expected as used; re-used is used', () => {
     const lines = [
         { code: 'FAC-1', quantity: 2, existing: true, erp: { code: 'OSP-HC-ACC-FAC' } },
         { code: 'DW-RT', quantity: 4, existing: false, reused: true, erp: { code: 'OSP-NC-ACC-DWRETNER' } },
@@ -97,6 +97,6 @@ test('existing material is never filled in or expected; re-used is', () => {
         { key: 'FAC', companyCode: 'OSP-HC-ACC-FAC', sltCode: 'x', usageType: 'USED' },
         { key: 'RT', companyCode: 'OSP-NC-ACC-DWRETNER', sltCode: 'y', usageType: 'USED' },
     ];
-    assert.deepEqual(portalLinesToMatrix(lines, config), { values: { RT: 4 }, manual: [] });
-    assert.deepEqual(compareMaterial(lines, [{ code: 'OSP-NC-ACC-DWRETNER', quantity: 4, usageType: 'USED' }]).differences, []);
+    assert.deepEqual(portalLinesToMatrix(lines, config), { values: { FAC: 2, RT: 4 }, existing: ['FAC'], manual: [] });
+    assert.deepEqual(compareMaterial(lines, [{ code: 'OSP-NC-ACC-DWRETNER', quantity: 4, usageType: 'USED' }, { code: 'OSP-HC-ACC-FAC', quantity: 2, usageType: 'EXISTING' }]).differences, []);
 });

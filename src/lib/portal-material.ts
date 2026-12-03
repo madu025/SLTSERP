@@ -125,20 +125,24 @@ export function parsePortalMaterialPage(html: string, soNum: string): PortalMate
 export function portalLinesToMatrix(
     lines: Array<{ code: string; quantity: number; isWork?: boolean; existing?: boolean; erp: { code: string } | null }>,
     config: ReadonlyArray<{ key: string; companyCode: string; sltCode: string; usageType: string }>,
-): { values: Record<string, number>; manual: string[] } {
+): { values: Record<string, number>; existing: string[]; manual: string[] } {
     const values: Record<string, number> = {};
     const manual: string[] = [];
+    const kind = new Map<string, boolean>();
     for (const line of lines) {
-        // Existing material (already at the premises) is never counted against the contractor (owner, 3 Dec 2026); re-used is
-        if (line.isWork || line.existing) continue;
+        if (line.isWork) continue;
         const code = line.erp?.code;
         const row = code
             ? config.find((c) => (c.usageType === 'USED' || c.usageType === 'USED_F1') && (c.companyCode === code || c.sltCode === code))
             : undefined;
-        if (row) values[row.key] = (values[row.key] ?? 0) + line.quantity;
-        else manual.push(`${line.code} x ${line.quantity}`);
+        // Existing is filled and ticked Existing (not counted, owner 3 Dec 2026). One item both New and Existing: the second is typed by hand.
+        const existing = !!line.existing;
+        if (row && (kind.get(row.key) ?? existing) === existing) {
+            kind.set(row.key, existing);
+            values[row.key] = (values[row.key] ?? 0) + line.quantity;
+        } else manual.push(`${line.code} x ${line.quantity}${existing ? ' (Existing)' : ''}`);
     }
-    return { values, manual };
+    return { values, existing: [...kind].filter(([, e]) => e).map(([key]) => key), manual };
 }
 
 export const sameMaterial = (a: PortalMaterialLine[], b: PortalMaterialLine[]): boolean => {

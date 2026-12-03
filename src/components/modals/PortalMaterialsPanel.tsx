@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import PortalCompareTable from './order-action/PortalCompareTable';
 
 interface PortalMaterials {
+    existing: Array<{ code: string; name: string; quantity: number; usageType: string }>;
     saved: Array<{ code: string; name: string; quantity: number; usageType: string }>;
     lastSave: { at: string; by: string | null; reason: string | null } | null;
     fetchedAt: string | null;
@@ -112,6 +113,12 @@ export default function PortalMaterialsPanel({ orderId }: { orderId: string }) {
                         </p>
                     )}
                 </div>
+            )}
+
+            {data && data.existing?.length > 0 && (
+                <p className="text-xs text-slate-900">
+                    <b>Marked Existing (not counted):</b> {data.existing.map((e) => `${e.name} x ${e.quantity}`).join(', ')}
+                </p>
             )}
 
             {work.length > 0 && (

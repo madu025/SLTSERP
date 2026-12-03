@@ -146,7 +146,12 @@ export class SODPortalMaterialService {
     /** The stored snapshot with the ERP item beside each portal line. */
     static async getForOrder(serviceOrderId: string) {
         const row = await prisma.sodPortalMaterial.findUnique({ where: { serviceOrderId } });
-        if (!row) return null;
+        if (!row) {
+            // Not read from the portal: what was saved (with Existing lines) is still shown and reloaded into the form
+            const saved = await SODPortalDeviationService.savedForOrder(serviceOrderId);
+            if (!saved.existing.length) return null;
+            return { ...saved, fetchedAt: null, nextCheckAt: null, lastError: null, portalStatus: null, portalStatusDate: null, log: [], verifiedAt: null, verifiedBy: null, changedAfterVerify: false, readings: {}, items: [] };
+        }
         const items = (row.items ?? []) as unknown as PortalMaterialLine[];
         const codes = items.map((l) => PORTAL_TO_ERP_ITEM[l.code]).filter(Boolean);
         const erp = await prisma.inventoryItem.findMany({ where: { code: { in: codes } }, select: { code: true, name: true, unit: true } });

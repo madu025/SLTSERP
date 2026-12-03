@@ -42,7 +42,26 @@ export function useOrderAction(
         let current = true;
         fetch(`/api/service-orders/portal-materials?orderId=${orderData.id}`)
             .then(res => res.ok ? res.json() : null)
-            .then(json => { if (current) setPortalLines(json?.data?.items ?? []); })
+            .then(json => {
+                if (!current) return;
+                setPortalLines(json?.data?.items ?? []);
+                const kept: Array<{ itemId: string; quantity: number; usageType: string }> = json?.data?.existing ?? [];
+                if (kept.length === 0) return;
+                setExtendedMaterialRows(prev => kept.reduce((rows, k) => {
+                    const field = k.usageType === 'EXISTING_F1' ? 'f1Qty' : k.usageType === 'EXISTING_G1' ? 'g1Qty' : 'usedQty';
+                    const row = rows.find(r => r.itemId === k.itemId) ?? { itemId: k.itemId, usedQty: '', wastageQty: '', f1Qty: '', g1Qty: '', serialNumber: '' };
+                    const next = { ...row, [field]: String(k.quantity), existing: { ...row.existing, [field]: true } };
+                    return [...rows.filter(r => r.itemId !== k.itemId), next];
+                }, prev));
+                // the standard list shows its own copy of the quantities
+                setMatrixValues(prev => kept.reduce((values, k) => {
+                    const cfg = SOD_STANDARD_MATRIX_CONFIG.find(c => {
+                        const type = c.usageType === 'USED_F1' ? 'EXISTING_F1' : c.usageType === 'USED_G1' ? 'EXISTING_G1' : c.usageType === 'USED' ? 'EXISTING' : '';
+                        return type === k.usageType && (c.companyCode === (k as { code?: string }).code || c.sltCode === (k as { code?: string }).code);
+                    });
+                    return cfg ? { ...values, [cfg.key]: String(k.quantity) } : values;
+                }, prev));
+            })
             .catch(() => { /* no comparison without the stored list; the server still checks on save */ });
         return () => { current = false; };
     }, [orderData?.id]);
@@ -557,7 +576,9 @@ export function useOrderAction(
         
         // Transform MaterialUsageRow[] to deduplicated material usage entries
         const rawUsage = formatMaterialUsage(extendedMaterialRows);
-        const materialUsage = rawUsage.map(m => ({
+        const existingMaterial = rawUsage.filter(m => m.usageType.startsWith('EXISTING'))
+            .map(m => ({ itemId: m.itemId, quantity: parseFloat(m.quantity), usageType: m.usageType }));
+        const materialUsage = rawUsage.filter(m => !m.usageType.startsWith('EXISTING')).map(m => ({
             itemId: m.itemId,
             quantity: parseFloat(m.quantity),
             usageType: m.usageType,
@@ -585,6 +606,7 @@ export function useOrderAction(
             stbType,
             iptvSerialNumbers: iptvSerials.filter(s => s.trim() !== ""),
             materialUsage,
+            existingMaterial,
             assignmentType,
             contractorId: selectedContractorId,
             teamId: selectedTeamId,
@@ -634,13 +656,10 @@ export function useOrderAction(
         const effectiveSource = (orderData?.materialSource || materialSource) === 'SLT' ? 'SLT' : 'SLTS';
         
         // 1. Check exact company code or SLT code
-        let matched = items.find(i => {
-            const c = (i.code || '').toUpperCase();
-            return (c === cfg.companyCode.toUpperCase() || c === cfg.sltCode.toUpperCase()) && (i.type === effectiveSource);
-        }) || items.find(i => {
-            const c = (i.code || '').toUpperCase();
-            return c === cfg.companyCode.toUpperCase() || c === cfg.sltCode.toUpperCase();
-        });
+        // the company code first: for some rows the SLT code is another item (FAC connector G1, Hook "C")
+        const byCode = (code: string) => items.find(i => (i.code || '').toUpperCase() === code.toUpperCase() && i.type === effectiveSource)
+            || items.find(i => (i.code || '').toUpperCase() === code.toUpperCase());
+        let matched = byCode(cfg.companyCode) || byCode(cfg.sltCode);
 
         // 2. Check aliases
         if (!matched) {
@@ -729,6 +748,23 @@ export function useOrderAction(
         });
     }, [findItemForMatrixConfig, items, matrixPoleNumber]);
 
+    const matrixRow = useCallback((key: string) => {
+        const cfg = SOD_STANDARD_MATRIX_CONFIG.find(c => c.key === key);
+        const item = cfg && findItemForMatrixConfig(cfg);
+        if (!cfg || !item) return null;
+        const field = cfg.usageType === 'USED_F1' ? 'f1Qty' as const : cfg.usageType === 'USED_G1' ? 'g1Qty' as const : 'usedQty' as const;
+        return { itemId: item.id, field };
+    }, [findItemForMatrixConfig]);
+    const setMatrixExisting = useCallback((key: string, existing: boolean) => {
+        const target = matrixRow(key);
+        if (!target) return;
+        setExtendedMaterialRows(prev => prev.map(r => r.itemId === target.itemId ? { ...r, existing: { ...r.existing, [target.field]: existing } } : r));
+    }, [matrixRow]);
+    const isMatrixExisting = (key: string) => {
+        const target = matrixRow(key);
+        return !!target && !!extendedMaterialRows.find(r => r.itemId === target.itemId)?.existing?.[target.field];
+    };
+
     const [materialSyncing, setMaterialSyncing] = useState(false);
     // Reads the order's i-Shamp material now and fills F1 and the other listed items. G1 and wastage stay as typed.
     const handleMaterialSync = useCallback(async () => {
@@ -741,21 +777,20 @@ export function useOrderAction(
             const json = await res.json();
             if (!res.ok) throw new Error(json.error?.message || json.error || json.message || 'Material sync failed');
             setPortalLines(json.data?.items ?? []);
-            const { values, manual } = portalLinesToMatrix(json.data?.items ?? [], SOD_STANDARD_MATRIX_CONFIG);
+            const { values, existing: existingKeys, manual } = portalLinesToMatrix(json.data?.items ?? [], SOD_STANDARD_MATRIX_CONFIG);
             const keys = Object.keys(values);
-            keys.forEach(key => updateMatrixValue(key, String(values[key])));
+            keys.forEach(key => { updateMatrixValue(key, String(values[key])); setMatrixExisting(key, existingKeys.includes(key)); });
             setMaterialViewMode('MATRIX');
             if (keys.length === 0 && manual.length === 0) toast.warning('i-Shamp has no material for this order yet.');
             else toast.success(`${keys.length} item(s) filled from i-Shamp. Enter G1 and wastage by hand.`);
-            const existing = (json.data?.items ?? []).filter((l: PortalCompareLine) => l.existing && !l.isWork).length;
-            if (existing > 0) toast.info(`${existing} Existing item(s) not filled: they are not counted.`);
+            if (existingKeys.length > 0) toast.info(`${existingKeys.length} item(s) marked Existing: recorded only, not counted.`);
             if (manual.length > 0) toast.warning(`Enter by hand: ${manual.join(', ')}`, { duration: 15000 });
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Material sync failed');
         } finally {
             setMaterialSyncing(false);
         }
-    }, [orderData?.id, updateMatrixValue]);
+    }, [orderData?.id, updateMatrixValue, setMatrixExisting]);
 
     const updateMatrixPoleNumber = useCallback((val: string) => {
         const upper = val.toUpperCase();
@@ -781,7 +816,8 @@ export function useOrderAction(
             f1Qty: "",
             g1Qty: "",
             wastageQty: "",
-            serialNumber: ""
+            serialNumber: "",
+            existing: undefined
         })));
         toast.info("Cleared all material values");
     }, []);
@@ -851,6 +887,9 @@ export function useOrderAction(
             applyPreset,
             setMaterialViewMode,
             updateMatrixValue,
+            setMatrixExisting,
+            isMatrixExisting,
+            setRowExisting: (idx: number, existing: boolean) => setExtendedMaterialRows(extendedMaterialRows.map((r, i) => i === idx ? { ...r, existing: { usedQty: existing, f1Qty: existing, g1Qty: existing } } : r)),
             updateMatrixPoleNumber,
             resetMatrix,
             confirm

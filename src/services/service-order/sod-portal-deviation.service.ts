@@ -29,17 +29,21 @@ export class SODPortalDeviationService {
     }
 
     /** Keeps what a person saved, who and when; rows are only ever added. */
-    static async recordErpSave(serviceOrderId: string, userId: string, reason: string | null | undefined): Promise<void> {
+    static async recordErpSave(serviceOrderId: string, userId: string, reason: string | null | undefined, existing: Array<{ itemId: string; quantity: unknown; usageType: string }> = []): Promise<void> {
         const usage = await prisma.sODMaterialUsage.findMany({
             where: { serviceOrderId },
             select: { quantity: true, usageType: true, item: { select: { code: true } } },
         });
+        const existingItems = existing.length ? await prisma.inventoryItem.findMany({ where: { id: { in: existing.map((e) => e.itemId) } }, select: { id: true, code: true } }) : [];
         await prisma.sodErpMaterialVersion.create({
             data: {
                 serviceOrderId,
                 savedById: userId,
                 reason: reason?.trim().slice(0, 500) || null,
-                items: usage.map((u) => ({ code: u.item.code, quantity: Number(u.quantity), usageType: u.usageType })) as Prisma.InputJsonValue,
+                items: [
+                    ...usage.map((u) => ({ code: u.item.code, quantity: Number(u.quantity), usageType: u.usageType })),
+                    ...existing.map((e) => ({ code: existingItems.find((i) => i.id === e.itemId)?.code ?? '', quantity: Number(e.quantity) || 0, usageType: e.usageType })),
+                ] as Prisma.InputJsonValue,
             },
         });
     }
@@ -51,7 +55,11 @@ export class SODPortalDeviationService {
             prisma.sodErpMaterialVersion.findFirst({ where: { serviceOrderId }, orderBy: { savedAt: 'desc' } }),
         ]);
         const savedBy = save?.savedById ? (await prisma.user.findUnique({ where: { id: save.savedById }, select: { name: true } }))?.name ?? null : null;
+        // Existing material lives only in the save history: it is not a usage line
+        const kept = ((save?.items ?? []) as Array<{ code: string; quantity: number; usageType: string }>).filter((i) => i.usageType.startsWith('EXISTING'));
+        const items = kept.length ? await prisma.inventoryItem.findMany({ where: { code: { in: kept.map((k) => k.code) } }, select: { id: true, code: true, name: true } }) : [];
         return {
+            existing: kept.map((k) => ({ ...k, itemId: items.find((i) => i.code === k.code)?.id ?? '', name: items.find((i) => i.code === k.code)?.name ?? k.code })),
             saved: usage.map((u) => ({ code: u.item.code, name: u.item.name, quantity: Number(u.quantity), usageType: u.usageType })),
             lastSave: save ? { at: save.savedAt, by: savedBy, reason: save.reason } : null,
         };

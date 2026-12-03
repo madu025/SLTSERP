@@ -43,6 +43,7 @@ export function compareMaterial(
     let wastage = 0;
     for (const line of erp) {
         const quantity = Number(line.quantity);
+        if (line.usageType.startsWith('EXISTING')) continue;
         if (line.usageType === 'WASTAGE') { wastage += quantity; continue; }
         if (line.usageType === 'USED_G1') { g1 += quantity; continue; }
         const code = sameItem(line.code);

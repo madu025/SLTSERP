@@ -6,6 +6,8 @@ export interface MaterialUsageRow {
     g1Qty?: string;
     wastageReason?: string;
     serialNumber?: string;
+    /** Quantity fields marked Existing (already at the premises): recorded only, no stock or invoice effect. */
+    existing?: Partial<Record<'usedQty' | 'f1Qty' | 'g1Qty', boolean>>;
 }
 
 export interface OrderActionData {
@@ -78,6 +80,7 @@ export interface InventoryItem {
 
 export interface OrderCompletionData {
     materialDeviationReason?: string;
+    existingMaterial?: Array<{ itemId: string; quantity: number; usageType: string }>;
     id?: string;
     date?: string;
     completedDate?: string;  // ISO date string for completedDate field

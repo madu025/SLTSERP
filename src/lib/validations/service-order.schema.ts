@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { databaseUuidSchema } from './uuid.schema';
 import { SOD_WORKFLOW_STATUS_VALUES } from '@/lib/constants/sod-constants';
 
 export const serviceOrderPatchSchema = z.object({
@@ -46,6 +47,12 @@ export const serviceOrderPatchSchema = z.object({
         serialNumber: z.string().optional()
     })).optional(),
     materialDeviationReason: z.string().max(500).optional(),
+    // Material marked Existing: recorded with the save, never deducted or invoiced
+    existingMaterial: z.array(z.object({
+        itemId: databaseUuidSchema,
+        quantity: z.union([z.string(), z.number()]).transform((v) => String(v)),
+        usageType: z.enum(['EXISTING', 'EXISTING_F1', 'EXISTING_G1'])
+    })).max(100).optional(),
     collectedCpes: z.array(z.object({
         deviceType: z.string(),
         serialNumber: z.string().default(''),
