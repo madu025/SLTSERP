@@ -14,7 +14,7 @@ import {
 import { portalLinesToMatrix } from "@/lib/portal-material";
 import { compareMaterial } from '@/lib/portal-material-deviation';
 import type { PortalCompareLine } from './PortalCompareTable';
-import { isCompletePoleTag, type PoleManufacturer } from '@/lib/pole-tag';
+import { isCompletePoleTag, withPoleConcrete, type PoleManufacturer } from '@/lib/pole-tag';
 
 interface BridgeMaterialDetail {
     ITEM?: string;
@@ -715,7 +715,7 @@ export function useOrderAction(
                     if (prev.length === 0) {
                         return [{ poleType: cfg.key, poleNumber: matrixPoleNumber || "" }];
                     } else {
-                        return [{ ...prev[0], poleType: cfg.key }];
+                        return [{ ...prev[0], poleType: [cfg.key, ...prev[0].poleType.split('|').slice(1)].join('|') }, ...prev.slice(1)];
                     }
                 });
             }
@@ -797,7 +797,9 @@ export function useOrderAction(
                 return cfg && l.serial ? [{ poleType: cfg.key, poleNumber: l.serial.toUpperCase() }] : [];
             });
             if (poles.length > 0) {
-                setErectedPoles(poles);
+                // PLC-CON lines of the portal say how many of the poles were concreted
+                const concreted = (json.data?.items ?? []).filter((l: PortalCompareLine) => /^PLC-CON/i.test(l.code)).reduce((n: number, l: PortalCompareLine) => n + l.quantity, 0);
+                setErectedPoles(poles.map((p: { poleType: string; poleNumber: string }, i: number) => ({ ...p, poleType: withPoleConcrete(p.poleType, i < concreted) })));
                 setMatrixPoleNumber(poles[0].poleNumber);
             }
             if (keys.length === 0 && manual.length === 0) toast.warning('i-Shamp has no material for this order yet.');
@@ -818,7 +820,7 @@ export function useOrderAction(
             if (prev.length > 0) {
                 return [{ ...prev[0], poleNumber: upper }, ...prev.slice(1)];
             } else if (upper.trim() !== "") {
-                const activePoleKey = (['PLC_5_6_CE', 'PLC_6_7_CE', 'PLC_8', 'PLC_CON'] as const).find(k => Number(matrixValues[k] || 0) > 0) || 'PLC-5_6-CE';
+                const activePoleKey = (['PLC_5_6_CE', 'PLC_6_7_CE', 'PLC_8'] as const).find(k => Number(matrixValues[k] || 0) > 0) || 'PLC-5_6-CE';
                 return [{ poleType: activePoleKey, poleNumber: upper }];
             }
             return prev;

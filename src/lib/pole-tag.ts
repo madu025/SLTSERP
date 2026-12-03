@@ -17,3 +17,11 @@ export function isCompletePoleTag(tag: string, makers: PoleManufacturer[]): bool
     const { prefix, number } = parsePoleTag(tag);
     return !!number && makers.some((m) => m.prefix === prefix);
 }
+
+/** A pole's type text carries who provided it and whether it was concreted after burying: TYPE|SLT or CONTRACTOR|CONCRETE or NO_CONCRETE. */
+export const isPoleConcreted = (poleType: string): boolean => poleType.split('|')[2] === 'CONCRETE';
+
+export function withPoleConcrete(poleType: string, concreted: boolean): string {
+    const [type, provider] = poleType.split('|');
+    return `${type}|${provider || 'CONTRACTOR'}|${concreted ? 'CONCRETE' : 'NO_CONCRETE'}`;
+}

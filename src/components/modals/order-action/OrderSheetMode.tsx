@@ -17,7 +17,7 @@ import { Contractor, InventoryItem, MaterialUsageRow, OrderActionData } from "@/
 import { OrderAssignmentSection } from "./OrderAssignmentSection";
 import PortalCompareTable, { type PortalCompareLine } from "./PortalCompareTable";
 import PoleTagInput from "./PoleTagInput";
-import type { PoleManufacturer } from "@/lib/pole-tag";
+import { isPoleConcreted, withPoleConcrete, type PoleManufacturer } from "@/lib/pole-tag";
 import { MATERIAL_CATEGORY_ORDER } from "@/config/inventory-categories";
 import { toast } from "sonner";
 import { useQuery } from "@tanstack/react-query";
@@ -449,10 +449,18 @@ export function OrderSheetMode({
                                                 <span className="w-20 text-xs font-semibold text-slate-800 dark:text-slate-200">Pole {i + 1}</span>
                                                 <PoleTagInput value={pole.poleNumber} makers={controls.poleManufacturers ?? []}
                                                     onChange={(tag) => controls.updateErectedPoleRow(i, 'poleNumber', tag)} />
+                                                <label className="flex items-center gap-1 text-xs font-semibold text-slate-800 dark:text-slate-200">
+                                                    <input type="checkbox" className="h-4 w-4 accent-blue-700" checked={isPoleConcreted(pole.poleType)}
+                                                        onChange={(e) => controls.updateErectedPoleRow(i, 'poleType', withPoleConcrete(pole.poleType, e.target.checked))} />
+                                                    Concreted
+                                                </label>
                                                 {i > 0 && <button type="button" onClick={() => controls.removeErectedPoleRow(i)} aria-label="Remove this pole" className="rounded px-1.5 text-slate-600 hover:text-red-700">✕</button>}
                                             </div>
                                         ))}
-                                        <button type="button" onClick={controls.addErectedPoleRow} className="h-7 rounded border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">+ Pole</button>
+                                        <div className="flex items-center gap-2">
+                                            <button type="button" onClick={controls.addErectedPoleRow} className="h-7 rounded border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">+ Pole</button>
+                                            <span className="text-xs text-slate-800 dark:text-slate-200">{(state.erectedPoles ?? []).filter((p) => isPoleConcreted(p.poleType)).length} of {(state.erectedPoles ?? []).length} pole(s) concreted</span>
+                                        </div>
                                     </div>
                                 }
                                 onUpdateMatrixValue={(key: string, val: string) => controls.updateMatrixValue?.(key, val)}

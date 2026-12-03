@@ -137,17 +137,6 @@ export const SOD_STANDARD_MATRIX_CONFIG: SODMatrixItemConfig[] = [
         placeholder: '0'
     },
     {
-        key: 'PLC_CON',
-        header: 'PLC-CON',
-        name: 'Pole Concrete / Foundation',
-        category: 'POLES',
-        companyCode: 'HDB-HDW-CNAIL-1',
-        sltCode: 'HDB-HDW-CNAIL-1',
-        unit: 'Nos',
-        usageType: 'USED',
-        placeholder: '0'
-    },
-    {
         key: 'POLE_NUMBER',
         header: 'POLE NUMBER',
         name: 'Pole Serial / Tag #',
@@ -380,7 +369,6 @@ export const SOD_QUICK_PRESETS: QuickPresetDefinition[] = [
         description: 'Includes 1x 5.6m Pole, Top bolt, Concrete and standard connection kit',
         values: {
             PLC_5_6_CE: '1',
-            PLC_CON: '1',
             TOP_BOLT: '1',
             DW_RT: '2',
             L_HOOK: '3',
@@ -397,7 +385,6 @@ export const SOD_QUICK_PRESETS: QuickPresetDefinition[] = [
         description: 'Includes 2x 5.6m Poles, 2 Top bolts, Concrete and hardware kit',
         values: {
             PLC_5_6_CE: '2',
-            PLC_CON: '2',
             TOP_BOLT: '2',
             DW_RT: '3',
             L_HOOK: '4',

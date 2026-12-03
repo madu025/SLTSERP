@@ -20,7 +20,7 @@ const cells = (r: Row) => [r.soNum, r.rtom ?? '', date(r.completedDate), r.contr
 
 export default function PortalDeviation() {
     const [data, setData] = useState<Report | null>(null);
-    const [from, setFrom] = useState('2026-12-01');
+    const [from, setFrom] = useState('2026-11-01');
     const [to, setTo] = useState('');
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(true);
@@ -40,7 +40,7 @@ export default function PortalDeviation() {
         }
     }, []);
 
-    useEffect(() => { load('2026-12-01', ''); }, [load]);
+    useEffect(() => { load('2026-11-01', ''); }, [load]);
 
     const exportCsv = () => {
         // a leading = + - @ would run as a formula in Excel
@@ -69,9 +69,9 @@ export default function PortalDeviation() {
             <div className="flex flex-wrap items-end gap-2">
                 <div className="mr-auto">
                     <h2 className="text-base font-bold">i-Shamp vs ERP material</h2>
-                    <p className="text-xs text-slate-600">Orders install-closed from 1 December 2026. G1 and wastage are typed by hand and are not counted as a difference.</p>
+                    <p className="text-xs text-slate-600">Orders install-closed from 1 November 2026. G1 and wastage are typed by hand and are not counted as a difference.</p>
                 </div>
-                <label className="text-xs">From<input type="date" min="2026-12-01" value={from} onChange={(e) => setFrom(e.target.value)} className="block rounded border border-slate-300 bg-white px-2 py-1 text-slate-900" /></label>
+                <label className="text-xs">From<input type="date" min="2026-11-01" value={from} onChange={(e) => setFrom(e.target.value)} className="block rounded border border-slate-300 bg-white px-2 py-1 text-slate-900" /></label>
                 <label className="text-xs">To<input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="block rounded border border-slate-300 bg-white px-2 py-1 text-slate-900" /></label>
                 <Button size="sm" onClick={() => load(from, to)} disabled={loading}>{loading ? 'Loading...' : 'Show'}</Button>
                 <Button size="sm" variant="outline" onClick={exportCsv} disabled={!data?.rows.length}>Export CSV</Button>

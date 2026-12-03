@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import PortalCompareTable from './order-action/PortalCompareTable';
 import { PORTAL_TO_ERP_ITEM } from '@/lib/portal-material';
+import { isPoleConcreted } from '@/lib/pole-tag';
 
 interface PortalMaterials {
     existing: Array<{ code: string; name: string; quantity: number; usageType: string }>;
@@ -154,7 +155,8 @@ export default function PortalMaterialsPanel({ orderId, usage = [], poles = [] }
 
             {poles.length > 0 && (
                 <p className="text-xs text-slate-900">
-                    <b>Saved pole numbers:</b> {poles.map((p) => `${p.poleType}: ${p.poleNumber}`).join(', ')}
+                    <b>Saved poles ({poles.filter((p) => isPoleConcreted(p.poleType)).length} of {poles.length} concreted):</b>{' '}
+                    {poles.map((p) => `${p.poleType.split('|')[0]} ${p.poleNumber}${isPoleConcreted(p.poleType) ? ' (concreted)' : ''}`).join(', ')}
                 </p>
             )}
 

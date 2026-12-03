@@ -1,7 +1,7 @@
 import { PORTAL_TO_ERP_ITEM } from '@/lib/portal-material';
 
-/** Portal material applies to orders install-closed from 1 December 2026 (owner, 3 Dec 2026). */
-export const PORTAL_MATERIAL_FROM = new Date('2026-12-01T00:00:00+05:30');
+/** Portal material applies to orders install-closed from 1 November 2026 (owner, 3 Dec 2026). */
+export const PORTAL_MATERIAL_FROM = new Date('2026-11-01T00:00:00+05:30');
 
 export function isPortalMaterialEligible(order: { completedDate?: Date | string | null; statusDate?: Date | string | null }): boolean {
     const at = order.completedDate ?? order.statusDate;
