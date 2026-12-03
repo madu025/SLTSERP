@@ -112,6 +112,7 @@ export class SLTPortalAuthService {
         // 2. Verify if the cookie is still active
         if (sltCookie) {
             const check = await this.verifyCookie(sltCookie);
+            if (check === 'active') await this.clearLoginFailure();
             if (check !== 'inactive') return sltCookie;
             console.log('[SLT-AUTH] Saved SLT cookie has expired. Attempting auto-login...');
         }
@@ -185,6 +186,14 @@ export class SLTPortalAuthService {
             fs.writeFileSync(TMP_CONFIG_FILE, JSON.stringify({ cookie }, null, 2), 'utf-8');
         } catch {
             // Ignore EROFS in serverless environments
+        }
+    }
+
+    /** A session that works ends the failure state (and its alert), even when it was not signed in here just now. */
+    private static async clearLoginFailure(): Promise<void> {
+        const row = await prisma.systemSetting.findUnique({ where: { key: LOGIN_STATE_KEY } });
+        if ((row?.value as unknown as PortalLoginState | undefined)?.ok === false) {
+            await this.saveLoginState({ ok: true, at: new Date().toISOString(), message: 'Signed in' });
         }
     }
 
