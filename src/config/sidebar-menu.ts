@@ -1220,6 +1220,11 @@ export const SIDEBAR_MENU: MenuItem[] = [
                 icon: Mail,
             },
             {
+                title: 'SLT Portal Login',
+                path: '/admin/settings/slt-portal',
+                icon: ShieldCheck,
+            },
+            {
                 title: 'SOD Import',
                 path: '/service-orders/import',
                 icon: Upload,
