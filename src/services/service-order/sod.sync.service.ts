@@ -193,7 +193,7 @@ export class SODSyncService {
      */
     private static readonly TICK_BUCKET_JOBS: ReadonlyArray<{
         name: string;
-        type: 'PERIODIC_COMPLETED_SYNC' | 'PERIODIC_GLOBAL_SYNC' | 'PERIODIC_RETURN_SYNC' | 'PERIODIC_OPMC_PAT_SYNC';
+        type: 'PERIODIC_COMPLETED_SYNC' | 'PERIODIC_GLOBAL_SYNC' | 'PERIODIC_RETURN_SYNC' | 'PERIODIC_OPMC_PAT_SYNC' | 'PERIODIC_PORTAL_MATERIAL_SYNC';
         everyMs: number;
         inlineCostMs: number;
     }> = [
@@ -206,6 +206,8 @@ export class SODSyncService {
             // 5 Sep 2026 sync rewrite, so the PAT Status Monitor "OPMC PAT REJECT" tab and the dashboard PAT counts
             // stopped on 11 Sep (found 27 Nov 2026). One portal pair per RTOM, ~43 RTOMs: worker only.
             { name: 'periodic-opmc-pat-sync', type: 'PERIODIC_OPMC_PAT_SYNC', everyMs: 30 * 60 * 1000, inlineCostMs: 0 },
+            // Material entered on the portal after install close, one page at a time (15-36 s each): worker only.
+            { name: 'periodic-portal-material-sync', type: 'PERIODIC_PORTAL_MATERIAL_SYNC', everyMs: 10 * 60 * 1000, inlineCostMs: 0 },
         ];
 
     /**
@@ -1494,7 +1496,11 @@ export class SODSyncService {
      * a duplicated tick inside one bucket resolves to the same key and is refused. The completed feed
      * traces itself because its data window is far wider than its cadence.
      */
-    static async runPeriodicTask(type: 'PERIODIC_COMPLETED_SYNC' | 'PERIODIC_GLOBAL_SYNC' | 'PERIODIC_RETURN_SYNC' | 'PERIODIC_OPMC_PAT_SYNC'): Promise<unknown> {
+    static async runPeriodicTask(type: 'PERIODIC_COMPLETED_SYNC' | 'PERIODIC_GLOBAL_SYNC' | 'PERIODIC_RETURN_SYNC' | 'PERIODIC_OPMC_PAT_SYNC' | 'PERIODIC_PORTAL_MATERIAL_SYNC'): Promise<unknown> {
+        if (type === 'PERIODIC_PORTAL_MATERIAL_SYNC') {
+            const { SODPortalMaterialService } = await import('./sod-portal-material.service');
+            return SODPortalMaterialService.runDue();
+        }
         if (type === 'PERIODIC_COMPLETED_SYNC') {
             const { CompletedSODSyncService } = await import('./completed-sod-sync.service');
             return CompletedSODSyncService.syncCompletedSODs();

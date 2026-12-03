@@ -102,6 +102,7 @@ model ServiceOrder {
   forensicAudit        SODForensicAudit?
   iptvSerials          SODIptvSerial[]
   materialUsage        SODMaterialUsage[]
+  portalMaterial       SodPortalMaterial?
   sltReportedMaterials SODSltReportedMaterial[]
   contractor           Contractor?                 @relation(fields: [contractorId], references: [id])
   invoice              Invoice?                    @relation(fields: [invoiceId], references: [id])
@@ -475,4 +476,19 @@ model SodApproval {
 
   @@index([serviceOrderId])
   @@index([userId])
+}
+
+/// Material read from the SLT portal's SOD details page; display only, no stock effect
+model SodPortalMaterial {
+  serviceOrderId  String       @id @db.Uuid
+  items           Json         @default("[]")
+  readings        Json         @default("{}")
+  fetchedAt       DateTime?
+  nextCheckAt     DateTime?
+  checks          Int          @default(0)
+  readAsCompleted Boolean      @default(false)
+  lastError       String?
+  serviceOrder    ServiceOrder @relation(fields: [serviceOrderId], references: [id], onDelete: Cascade)
+
+  @@index([nextCheckAt])
 }

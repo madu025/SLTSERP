@@ -34,6 +34,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn, formatSLTDateTime, formatSLTDate } from "@/lib/utils";
+import PortalMaterialsPanel from "./PortalMaterialsPanel";
 
 // Define the shape of the Bridge Data (Scraped Data)
 export interface BridgeData {
@@ -225,6 +226,9 @@ ${history.length ? `<h2>Work History</h2><table><tr><th>Status</th><th>Date</th>
                                 <History className="w-3.5 h-3.5 mr-2" />
                                 Standard Details
                             </TabsTrigger>
+                            <TabsTrigger value="portal-materials" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-amber-600 rounded-none px-0 h-12 font-bold text-xs uppercase tracking-widest text-slate-500 data-[state=active]:text-amber-800">
+                                Portal materials
+                            </TabsTrigger>
                             <TabsTrigger value="history" className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-emerald-600 rounded-none px-0 h-12 font-bold text-xs uppercase tracking-widest text-slate-500 data-[state=active]:text-emerald-700">
                                 <GitBranch className="w-3.5 h-3.5 mr-2" />
                                 Work History
@@ -401,6 +405,10 @@ ${history.length ? `<h2>Work History</h2><table><tr><th>Status</th><th>Date</th>
                         </TabsContent>
 
                         {/* Tab 2: Work History (Status Timeline) */}
+                        <TabsContent value="portal-materials" className="p-6 m-0 outline-none">
+                            {selectedOrder?.id && <PortalMaterialsPanel orderId={selectedOrder.id} />}
+                        </TabsContent>
+
                         <TabsContent value="history" className="p-6 m-0 outline-none">
                             <div className="space-y-6">
 

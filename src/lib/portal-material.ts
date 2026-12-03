@@ -1,0 +1,84 @@
+/**
+ * Material read from the SLT portal's SOD details page. It is shown beside the order only: it does not move stock and
+ * does not change contractor balances or invoices.
+ */
+export interface PortalMaterialLine {
+    code: string;
+    description: string;
+    quantity: number;
+    existing: boolean;
+    reused: boolean;
+}
+
+export interface PortalMaterialPage {
+    items: PortalMaterialLine[];
+    /** Drop wire fields of the page, as the portal holds them. */
+    readings: Record<string, string>;
+}
+
+/** Portal unit designator -> ERP item code, as confirmed by the owner (3 Dec 2026). Others show the portal code only. */
+export const PORTAL_TO_ERP_ITEM: Readonly<Record<string, string>> = {
+    'FAC-1': 'OSP-HC-ACC-FAC',
+    'DW-RT': 'OSP-NC-ACC-DWRETNER',
+    'FWS-1': 'OSPFTA007',
+    'OSPACC018': 'OSP-NC-MM-CHOOK',
+    'DW-LH': 'OSP-NC-MM-LHOOK',
+    'OSPACC070': 'HDB-TRUNK-16x12.5',
+    'OSPACC011': 'OSP-NC-MM-NUT&B-1/2 x 61/2',
+    'Internal Wire': 'OSP-CC-CAB-INTNALTC-1X0.65MM',
+    'OSPWIR011': 'OSP-CC-CAB-INTNALTC-1X0.65MM',
+    'UTP-TER': 'NWE-ACC-RJ45',
+};
+
+/** Package types, pole concreting and cable installation are work done, not material. */
+export function isWorkNotMaterial(code: string): boolean {
+    return /^(FT-|PLC-CON)/i.test(code) || code === 'CAT5 Cable';
+}
+
+const strip = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').trim();
+
+/** null when the page is not this order's details page (not signed in, or the order is not shown). */
+export function parsePortalMaterialPage(html: string, soNum: string): PortalMaterialPage | null {
+    if (!html.includes(soNum)) return null;
+    const table = [...html.matchAll(/<table[^>]*>([\s\S]*?)<\/table>/gi)].map((m) => m[1]).find((t) => /Unit Designator/i.test(t));
+    if (!table) return null;
+
+    const items: PortalMaterialLine[] = [];
+    for (const [, row] of table.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)) {
+        const cells = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => m[1]);
+        if (cells.length < 3) continue;
+        const quantity = Number(cells[2].match(/\bvalue="([^"]*)"/i)?.[1] || 0);
+        if (!Number.isFinite(quantity) || quantity <= 0) continue;
+        const ticked = (cell: string | undefined) => /<input[^>]*\bchecked\b/i.test(cell ?? '');
+        items.push({ code: strip(cells[0]), description: strip(cells[1]), quantity, existing: ticked(cells[3]), reused: ticked(cells[4]) });
+    }
+
+    const readings: Record<string, string> = {};
+    for (const [tag] of html.replace(/<script[\s\S]*?<\/script>/gi, '').matchAll(/<input[^>]*>/gi)) {
+        const id = tag.match(/\bid="(dw|dwold|dwvalue|dwvalueold)"/)?.[1];
+        const value = tag.match(/\bvalue="([^"]*)"/)?.[1]?.trim();
+        if (id && value) readings[id] = value;
+    }
+    return { items, readings };
+}
+
+export const sameMaterial = (a: PortalMaterialLine[], b: PortalMaterialLine[]): boolean => {
+    const key = (list: PortalMaterialLine[]) => list.map((l) => `${l.code}|${l.quantity}|${l.existing}|${l.reused}`).sort().join(';');
+    return key(a) === key(b);
+};
+
+const HOUR = 60 * 60 * 1000;
+/** The first read is 6 hours after install close: users enter material hours or days later. */
+export const FIRST_CHECK_AFTER_MS = 6 * HOUR;
+/** Waits after check 1, 2 and 3 (about 1, 3 and 7 days after install close). */
+const NEXT_WAITS_MS = [18 * HOUR, 48 * HOUR, 96 * HOUR];
+
+/**
+ * When to read the page again, or null to stop: after the same non-empty list twice, or after the fourth read. An order
+ * that is COMPLETED and has material needs no further read.
+ */
+export function nextMaterialCheck(input: { now: Date; checks: number; unchanged: boolean; hasMaterial: boolean; completed: boolean }): Date | null {
+    if (input.hasMaterial && (input.unchanged || input.completed)) return null;
+    const wait = NEXT_WAITS_MS[input.checks - 1];
+    return wait ? new Date(input.now.getTime() + wait) : null;
+}

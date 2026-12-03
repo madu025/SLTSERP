@@ -152,6 +152,12 @@ const JOB_HANDLERS: Record<SyncJobType, (job: Job<SyncJobData>) => Promise<unkno
         return result;
     },
 
+    async PERIODIC_PORTAL_MATERIAL_SYNC() {
+        const result = await ServiceOrderService.runPeriodicTask('PERIODIC_PORTAL_MATERIAL_SYNC');
+        console.log(`[SOD-SYNC-WORKER] Portal material sync: ${JSON.stringify(result)}`);
+        return result;
+    },
+
     async PERIODIC_RETURN_SYNC() {
         // Return-reason enrichment: rotates a small RTOM slice per run (its own budgeting),
         // so it lives on its own 30-minute repeatable rather than riding the pending tick.

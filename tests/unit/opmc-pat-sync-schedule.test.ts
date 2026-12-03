@@ -19,6 +19,6 @@ test('the OPMC PAT sync is a 30-minute bucket job of the tick, worker only', () 
 
 test('the worker handles the new job type and the type list carries it', () => {
     assert.match(read('src/workers/sod-sync.worker.ts'), /async PERIODIC_OPMC_PAT_SYNC\(\) \{[\s\S]{0,200}runPeriodicTask\('PERIODIC_OPMC_PAT_SYNC'\)/);
-    assert.match(read('src/services/service-order/sync/types.ts'), /\| 'PERIODIC_OPMC_PAT_SYNC';/);
+    assert.match(read('src/services/service-order/sync/types.ts'), /\| 'PERIODIC_OPMC_PAT_SYNC'/);
     assert.match(read('src/services/service-order/index.ts'), /'PERIODIC_OPMC_PAT_SYNC'/);
 });
