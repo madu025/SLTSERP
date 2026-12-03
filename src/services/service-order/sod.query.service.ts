@@ -624,6 +624,7 @@ export class SODQueryService {
             include: {
                 contractor: { select: { name: true } },
                 team: { select: { name: true, sltCode: true } },
+                erectedPoles: { select: { poleType: true, poleNumber: true } },
                 materialUsage: {
                     select: {
                         id: true,

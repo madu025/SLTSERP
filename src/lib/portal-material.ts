@@ -8,6 +8,8 @@ export interface PortalMaterialLine {
     quantity: number;
     existing: boolean;
     reused: boolean;
+    /** Pole serial number of a POLES line. */
+    serial?: string;
 }
 
 export interface PortalLogEntry {
@@ -58,6 +60,10 @@ export const PORTAL_TO_ERP_ITEM: Readonly<Record<string, string>> = {
     'OSPWIR011': 'OSP-CC-CAB-INTNALTC-1X0.65MM',
     'UTP-TER': 'NWE-ACC-RJ45',
     'FTTH-DW': 'OSP-HC-CBL-DW',
+    // POLES section: 5.6 m seen on the portal; 6.7 m and 8 m follow the same naming
+    'PL-C-5.6-CE': 'OSP-POLE-5.6LL',
+    'PL-C-6.7-CE': 'OSP-POLE-6.7LL',
+    'PL-C-8-CE': 'OSP-POLE-8MH',
 };
 
 /** Package types, pole concreting and cable installation are work done, not material. */
@@ -83,8 +89,9 @@ export function parsePortalMaterialPage(html: string, soNum: string): PortalMate
         items.push({ code: strip(cells[0]), description: strip(cells[1]), quantity, existing: ticked(cells[3]), reused: ticked(cells[4]) });
     }
 
+    // The POLES section has its own input with id "dwvalue" (the number of poles): drop wire is read before it only
     const readings: Record<string, string> = {};
-    for (const [tag] of html.replace(/<script[\s\S]*?<\/script>/gi, '').matchAll(/<input[^>]*>/gi)) {
+    for (const [tag] of html.split(/>\s*POLES\s*</)[0].replace(/<script[\s\S]*?<\/script>/gi, '').matchAll(/<input[^>]*>/gi)) {
         const id = tag.match(/\bid="(dw|dwold|dwvalue|dwvalueold)"/)?.[1];
         const value = tag.match(/\bvalue="([^"]*)"/)?.[1]?.trim();
         if (id && value) readings[id] = value;
@@ -93,6 +100,18 @@ export function parsePortalMaterialPage(html: string, soNum: string): PortalMate
     const metres = Number(readings.dwvalue ?? 0);
     if (Number.isFinite(metres) && metres > 0) {
         items.push({ code: readings.dw || 'FTTH-DW', description: 'Drop wire (metres)', quantity: metres, existing: false, reused: false });
+    }
+
+    // Poles are not table rows: each has a unit designator, quantity and serial number input sharing one number
+    const input = (id: string) => html.match(new RegExp(`<input[^>]*\\bid="${id}"[^>]*>`))?.[0] ?? '';
+    const valueOf = (tag: string) => tag.match(/\bvalue="([^"]*)"/)?.[1]?.trim() ?? '';
+    for (const [, n] of html.matchAll(/\bid="untdesig(\d+)"/g)) {
+        const code = valueOf(input(`untdesig${n}`));
+        const quantity = Number(valueOf(input(`qty${n}`)));
+        if (code && Number.isFinite(quantity) && quantity > 0) {
+            const serial = valueOf(input(`srlno${n}`));
+            items.push({ code, description: 'Pole', quantity, existing: false, reused: false, ...(serial ? { serial } : {}) });
+        }
     }
 
     const tokens = (part: string) => part.replace(/<script[\s\S]*?<\/script>/gi, '').split(/<[^>]+>/).map((t) => strip(t)).filter(Boolean);
@@ -146,7 +165,7 @@ export function portalLinesToMatrix(
 }
 
 export const sameMaterial = (a: PortalMaterialLine[], b: PortalMaterialLine[]): boolean => {
-    const key = (list: PortalMaterialLine[]) => list.map((l) => `${l.code}|${l.quantity}|${l.existing}|${l.reused}`).sort().join(';');
+    const key = (list: PortalMaterialLine[]) => list.map((l) => `${l.code}|${l.quantity}|${l.existing}|${l.reused}|${l.serial ?? ''}`).sort().join(';');
     return key(a) === key(b);
 };
 

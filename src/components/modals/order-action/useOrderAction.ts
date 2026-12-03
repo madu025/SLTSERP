@@ -781,6 +781,15 @@ export function useOrderAction(
             const keys = Object.keys(values);
             keys.forEach(key => { updateMatrixValue(key, String(values[key])); setMatrixExisting(key, existingKeys.includes(key)); });
             setMaterialViewMode('MATRIX');
+            // pole numbers from the portal's POLES section
+            const poles = (json.data?.items ?? []).flatMap((l: PortalCompareLine) => {
+                const cfg = SOD_STANDARD_MATRIX_CONFIG.find(c => c.category === 'POLES' && !!l.erp && c.companyCode === l.erp.code);
+                return cfg && l.serial ? [{ poleType: cfg.key, poleNumber: l.serial.toUpperCase() }] : [];
+            });
+            if (poles.length > 0) {
+                setErectedPoles(poles);
+                setMatrixPoleNumber(poles[0].poleNumber);
+            }
             if (keys.length === 0 && manual.length === 0) toast.warning('i-Shamp has no material for this order yet.');
             else toast.success(`${keys.length} item(s) filled from i-Shamp. Enter G1 and wastage by hand.`);
             if (existingKeys.length > 0) toast.info(`${existingKeys.length} item(s) marked Existing: recorded only, not counted.`);

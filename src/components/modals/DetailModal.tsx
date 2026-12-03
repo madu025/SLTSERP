@@ -293,7 +293,7 @@ ${history.length ? `<h2>Work History</h2><table><tr><th>Status</th><th>Date</th>
 
                         {/* Tab 2: Work History (Status Timeline) */}
                         <TabsContent value="portal-materials" className="p-6 m-0 outline-none">
-                            {selectedOrder?.id && <PortalMaterialsPanel orderId={selectedOrder.id} usage={coreOrder?.materialUsage ?? []} />}
+                            {selectedOrder?.id && <PortalMaterialsPanel orderId={selectedOrder.id} usage={coreOrder?.materialUsage ?? []} poles={(coreOrder as { erectedPoles?: Array<{ poleType: string; poleNumber: string }> } | null)?.erectedPoles ?? []} />}
                         </TabsContent>
 
                         <TabsContent value="history" className="p-6 m-0 outline-none">

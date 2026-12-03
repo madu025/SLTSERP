@@ -100,3 +100,12 @@ test('existing material is filled as Existing and never expected as used; re-use
     assert.deepEqual(portalLinesToMatrix(lines, config), { values: { FAC: 2, RT: 4 }, existing: ['FAC'], manual: [] });
     assert.deepEqual(compareMaterial(lines, [{ code: 'OSP-NC-ACC-DWRETNER', quantity: 4, usageType: 'USED' }, { code: 'OSP-HC-ACC-FAC', quantity: 2, usageType: 'EXISTING' }]).differences, []);
 });
+
+test('poles are read with their serial number, and their count is never taken as drop wire metres', () => {
+    const html = `${page}<label>DROP WIRE</label><input id="dw" value="FTTH-DW"><input id="dwvalue" value="63">
+        <label style="color: #0dcaf0">POLES</label><input value="NUMBER OF POLES" disabled><input type="number" id="dwvalue" value="1" disabled>
+        <input type="text" value="PL-C-5.6-CE" id="untdesig125" disabled ><input type="number" value="1" id="qty125" disabled ><input type="text" value="407" id="srlno125" >`;
+    const items = parsePortalMaterialPage(html, 'SOD123')!.items;
+    assert.equal(items.find((i) => i.code === 'FTTH-DW')?.quantity, 63);
+    assert.deepEqual(items.find((i) => i.code === 'PL-C-5.6-CE'), { code: 'PL-C-5.6-CE', description: 'Pole', quantity: 1, existing: false, reused: false, serial: '407' });
+});

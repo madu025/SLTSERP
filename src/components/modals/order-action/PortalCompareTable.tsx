@@ -6,6 +6,7 @@ import { compareMaterial } from '@/lib/portal-material-deviation';
 export interface PortalCompareLine {
     code: string; description: string; quantity: number; existing: boolean; reused: boolean; isWork: boolean;
     erp: { code: string; name: string } | null;
+    serial?: string;
 }
 
 interface Props {
@@ -16,7 +17,13 @@ interface Props {
 
 /** Each i-Shamp line (New or Existing) beside the ERP quantity; a difference is marked. */
 export default function PortalCompareTable({ lines, saved }: Props) {
-    const materials = lines.filter((l) => !l.isWork);
+    // one row per item and New / Existing: two poles of one type are two portal lines
+    const materials = [...lines.filter((l) => !l.isWork).reduce((map, l) => {
+        const key = `${l.code}-${l.existing}`;
+        const row = map.get(key);
+        const serials = [row?.serial, l.serial].filter(Boolean).join(', ');
+        return map.set(key, { ...l, quantity: l.quantity + (row?.quantity ?? 0), serial: serials || undefined });
+    }, new Map<string, PortalCompareLine>()).values()];
     if (materials.length === 0) return null;
     const { differences } = compareMaterial(materials, saved);
     // ERP items the portal can report but did not (or only as existing)
@@ -26,7 +33,7 @@ export default function PortalCompareTable({ lines, saved }: Props) {
             const difference = line.existing ? undefined : differences.find((d) => d.code === line.erp?.code);
             return {
                 key: `${line.code}-${line.existing}`,
-                name: line.erp?.name ?? line.description ?? line.code,
+                name: `${line.erp?.name ?? line.description ?? line.code}${line.serial ? ` (pole no. ${line.serial})` : ''}`,
                 type: line.existing ? 'Existing' : line.reused ? 'New (re-used)' : 'New',
                 portal: line.quantity,
                 erp: line.existing ? 'Not counted' : !line.erp ? 'Not mapped' : difference ? difference.erpQty : line.quantity,

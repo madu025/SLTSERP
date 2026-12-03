@@ -24,6 +24,7 @@ interface PortalMaterials {
     items: Array<{
         code: string; description: string; quantity: number; existing: boolean; reused: boolean; isWork: boolean;
         erp: { code: string; name: string; unit: string | null } | null;
+        serial?: string;
     }>;
 }
 
@@ -37,7 +38,7 @@ interface UsageLine {
 // items the comparison already shows (used quantity, drop wire F1)
 const COMPARED_CODES = new Set([...Object.values(PORTAL_TO_ERP_ITEM), 'OSPFTA003']);
 
-export default function PortalMaterialsPanel({ orderId, usage = [] }: { orderId: string; usage?: UsageLine[] }) {
+export default function PortalMaterialsPanel({ orderId, usage = [], poles = [] }: { orderId: string; usage?: UsageLine[]; poles?: Array<{ poleType: string; poleNumber: string }> }) {
     const [data, setData] = useState<PortalMaterials | null>(null);
     const [loading, setLoading] = useState(true);
     const [syncing, setSyncing] = useState(false);
@@ -105,8 +106,8 @@ export default function PortalMaterialsPanel({ orderId, usage = [] }: { orderId:
                     </thead>
                     <tbody>
                         {materials.map((line) => (
-                            <tr key={line.code} className="border-t border-slate-200 bg-white">
-                                <td className="p-2"><span className="font-mono font-semibold">{line.code}</span><div className="text-slate-600">{line.description}</div></td>
+                            <tr key={`${line.code}-${line.serial ?? ''}`} className="border-t border-slate-200 bg-white">
+                                <td className="p-2"><span className="font-mono font-semibold">{line.code}</span><div className="text-slate-600">{line.description}{line.serial ? ` no. ${line.serial}` : ''}</div></td>
                                 <td className="p-2">{line.erp ? <>{line.erp.name}<div className="font-mono text-slate-600">{line.erp.code}</div></> : <span className="text-amber-800">Not mapped</span>}</td>
                                 <td className="p-2 text-right font-semibold">{line.quantity} {line.erp?.unit ?? ''}</td>
                                 <td className="p-2">{[line.existing && 'Existing', line.reused && 'Reused'].filter(Boolean).join(', ')}</td>
@@ -149,6 +150,12 @@ export default function PortalMaterialsPanel({ orderId, usage = [] }: { orderId:
                         </tbody>
                     </table>
                 </div>
+            )}
+
+            {poles.length > 0 && (
+                <p className="text-xs text-slate-900">
+                    <b>Saved pole numbers:</b> {poles.map((p) => `${p.poleType}: ${p.poleNumber}`).join(', ')}
+                </p>
             )}
 
             {data && data.existing?.length > 0 && (
