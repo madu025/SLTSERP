@@ -68,8 +68,9 @@ export class EmailService {
                 pass: config.pass
             },
             tls: {
-                // Do not fail on invalid certs (useful for corporate proxies intercepting SSL)
-                rejectUnauthorized: false
+                // The mail server's certificate is checked: without it anyone on the path could read the mail and the SMTP password
+                // (security audit, 2 Dec 2026). Only a named internal relay with a self-signed certificate should set the exception.
+                rejectUnauthorized: process.env.SMTP_ALLOW_INVALID_CERT !== 'true'
             }
         });
 

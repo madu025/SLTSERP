@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic';
 
+import { timingSafeEqual } from 'node:crypto';
 import { apiHandler } from '@/lib/api-handler';
 import { SystemService } from '@/services/core/system.service';
 import { SyncAuditService } from '@/services/service-order/sync/sync-audit.service';
@@ -163,7 +164,18 @@ interface HealthReport {
     sync: SyncHealth;
 }
 
-export const GET = apiHandler(async () => {
+/**
+ * The public answer says only whether the app and its database work. Redis, queue, latency, pool and sync feed details help an attacker
+ * map the system (security audit, 2 Dec 2026), so they need the operator's token: header x-health-token = HEALTH_DETAILS_TOKEN. With no
+ * token configured nobody gets them here.
+ */
+function mayReadDetails(req: Request): boolean {
+    const expected = Buffer.from(process.env.HEALTH_DETAILS_TOKEN ?? '');
+    const given = Buffer.from(req.headers.get('x-health-token') ?? '');
+    return expected.length >= 16 && given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+export const GET = apiHandler(async (req) => {
     // Postgres is this tier's only hard dependency. Redis belongs to the optional self-hosted
     // worker tier, so the Vercel web tier is expected to be unable to reach it (inline mode runs
     // no worker); the queue's own availability is alarmed where it actually matters, by the enqueue
@@ -247,5 +259,8 @@ export const GET = apiHandler(async () => {
     //          unreachable Redis/queue on the serverless web tier. Those are reported in the body
     //          (status:'degraded', sync.staleFeeds) but must not page anyone via a non-2xx code.
     const httpStatus = (database.state !== 'healthy' || syncDown) ? 503 : 200;
-    return Response.json(report, { status: httpStatus });
+    const body = mayReadDetails(req)
+        ? report
+        : { status: report.status, timestamp: report.timestamp, services: { database: report.services.database } };
+    return Response.json(body, { status: httpStatus, headers: { 'Cache-Control': 'no-store' } });
 }, { rawResponse: true, publicRoute: true });

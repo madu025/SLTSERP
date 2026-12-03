@@ -128,8 +128,16 @@ function applySecurityHeaders(response: NextResponse): NextResponse {
 // storage route sets (otherwise an uploaded SVG could run script on the app origin). PDFs stay viewable.
 const STORAGE_SANDBOX_CSP = "sandbox; default-src 'none'; img-src data: 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'";
 
+// On every response (security audit, 2 Dec 2026). HSTS: once seen over HTTPS the browser never uses plain HTTP for this host again (one
+// year, this host only). Permissions-Policy: the app uses the camera (CPE barcode scan) and may use location; nothing else.
+const transportHeaders: Record<string, string> = {
+    'Strict-Transport-Security': 'max-age=31536000',
+    'Permissions-Policy': 'camera=(self), geolocation=(self), microphone=(), payment=(), usb=(), serial=(), bluetooth=()',
+};
+
 export async function middleware(request: NextRequest) {
     const response = await handleRequest(request);
+    for (const [key, value] of Object.entries(transportHeaders)) response.headers.set(key, value);
     const { pathname } = request.nextUrl;
     if (pathname.startsWith('/api/storage/') && !pathname.toLowerCase().endsWith('.pdf')) {
         response.headers.set('Content-Security-Policy', STORAGE_SANDBOX_CSP);
