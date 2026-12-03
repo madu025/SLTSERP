@@ -1,3 +1,4 @@
+import { prisma } from '@/lib/prisma';
 import { SystemMonitoringService } from './system-monitoring.service';
 import { CacheService } from '@/lib/cache.service';
 import { redis } from '@/lib/redis';
@@ -97,6 +98,16 @@ export class PrometheusService {
             '# HELP slts_watchdog_last_restart_timestamp_seconds When the watchdog last restarted the app because the workers were stuck.',
             '# TYPE slts_watchdog_last_restart_timestamp_seconds gauge',
             `slts_watchdog_last_restart_timestamp_seconds ${Math.floor(lastAt / 1000)}`,
+            '',
+        );
+
+        // SLT portal sign-in (1 = refused or no login saved); Prometheus sends it to Telegram
+        const [, login] = await safe(prisma.systemSetting.findUnique({ where: { key: 'SLT_PORTAL_LOGIN_STATE' } }));
+        const portalFailed = (login?.value as { ok?: boolean } | undefined)?.ok === false;
+        lines.push(
+            '# HELP slts_portal_login_failed The ERP could not sign in to the SLT portal (1).',
+            '# TYPE slts_portal_login_failed gauge',
+            `slts_portal_login_failed ${portalFailed ? 1 : 0}`,
             '',
         );
 

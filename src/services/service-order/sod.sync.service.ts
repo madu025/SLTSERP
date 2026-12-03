@@ -93,7 +93,7 @@ export class SODSyncService {
     static readonly PORTAL_SEARCH_RECHECK_MS = 60 * 60 * 1000;
 
     /**
-     * Orders off the worklist and not in the completed or rejected feeds are looked up in the signed-in i-Shamp search
+     * Orders off the worklist and not in the completed or rejected feeds are looked up in the i-Shamp search
      * by circuit. It is the only source of a return: the RETURNED_SLTS feed is not read, the portal does not keep it up
      * to date (owner, 1 Dec 2026). The latest row of the same SO number is kept on the order as a note
      * (status · contractor · date). When that row is ours and returned or closed (RETURN_CLOSED, INSTALL_CLOSED,
@@ -119,16 +119,14 @@ export class SODSyncService {
         if (due.length === 0) return;
 
         const { SLTPortalAuthService } = await import('@/services/slt/slt-portal-auth.service');
-        const [cookieErr, cookie] = await safe(SLTPortalAuthService.getOrRefreshCookie());
-        if (cookieErr || !cookie) {
-            console.warn(`[SYNC-MISSING] ${rtom}: no signed-in i-Shamp session, ${due.length} order(s) off the worklist not looked up.`);
-            return;
-        }
+        // The search answers without a session, so a failed sign-in does not stop it; asking for the session here keeps
+        // the sign-in checked (a refused login is reported to administrators).
+        const [, cookie] = await safe(SLTPortalAuthService.getOrRefreshCookie());
         const ourContractor = (process.env.SLT_PORTAL_CONTRACTOR || 'SLTS').toUpperCase();
         const timeOf = (row: Record<string, unknown>) => sltApiService.parseStatusDate(String(row.CON_STATUS_DATE ?? ''))?.getTime() ?? 0;
 
         for (const order of due) {
-            const [searchErr, hits] = await safe(sltApiService.searchByCircuit(order.voiceNumber!, cookie));
+            const [searchErr, hits] = await safe(sltApiService.searchByCircuit(order.voiceNumber!, cookie ?? ''));
             if (searchErr || !hits) {
                 // Not stamped: tried again on the next pass.
                 console.warn(`[SYNC-MISSING] ${rtom}: i-Shamp search failed for ${order.soNum}:`, searchErr);

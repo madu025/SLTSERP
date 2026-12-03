@@ -23,3 +23,13 @@ test('the portal login is admin only, never returns the password, and a refused 
     assert.match(service, /audience: 'ADMINISTRATORS'/);
     assert.match(service, /REFUSED_BACKOFF_MS/);
 });
+
+test('sign-in follows the portal form and is proved on a page that needs a session; the search does not depend on it', () => {
+    const service = readFileSync('src/services/slt/slt-portal-auth.service.ts', 'utf8');
+    assert.match(service, /iShamp\/auth'/);
+    assert.match(service, /token, username: input\.username/);
+    assert.match(service, /SIGNED_IN_PAGE = 'https:\/\/serviceportal\.slt\.lk\/iShamp\/contr\/index'/);
+    const sync = readFileSync('src/services/service-order/sod.sync.service.ts', 'utf8');
+    assert.match(sync, /searchByCircuit\(order\.voiceNumber!, cookie \?\? ''\)/);
+    assert.match(readFileSync('src/services/admin/prometheus.service.ts', 'utf8'), /slts_portal_login_failed/);
+});

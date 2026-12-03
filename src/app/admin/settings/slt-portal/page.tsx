@@ -18,7 +18,7 @@ export default function SltPortalLoginPage() {
   const [status, setStatus] = useState<PortalStatus | null>(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [usertype, setUsertype] = useState('contr');
+  const [usertype, setUsertype] = useState('SLTS');
   const [saving, setSaving] = useState(false);
 
   const show = (data: PortalStatus) => {
@@ -100,7 +100,7 @@ export default function SltPortalLoginPage() {
                   <input className={field} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required />
                 </label>
                 <label className="block space-y-1">
-                  <span className="text-sm font-medium text-slate-700">User type</span>
+                  <span className="text-sm font-medium text-slate-700">Contractor (as chosen on the portal login page)</span>
                   <input className={field} value={usertype} onChange={(e) => setUsertype(e.target.value)} required />
                 </label>
                 <p className="text-xs text-slate-500">

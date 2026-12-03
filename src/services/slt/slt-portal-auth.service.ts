@@ -13,6 +13,16 @@ const CREDENTIALS_KEY = 'SLT_PORTAL_CREDENTIALS';
 const LOGIN_STATE_KEY = 'SLT_PORTAL_LOGIN_STATE';
 /** After the portal refuses a login it is not tried again for this long, so a wrong password cannot lock the account. */
 const REFUSED_BACKOFF_MS = 30 * 60 * 1000;
+/** The portal's sign-in form (contractor list: SLT, SLTS ...) posts to `auth` with a one-time token from the login page. */
+const LOGIN_PAGE = 'https://serviceportal.slt.lk/iShamp/login';
+const LOGIN_ACTION = 'https://serviceportal.slt.lk/iShamp/auth';
+/** A page only a signed-in session gets; the data feeds answer without any session, so they prove nothing. */
+const SIGNED_IN_PAGE = 'https://serviceportal.slt.lk/iShamp/contr/index';
+const DEFAULT_USERTYPE = 'SLTS';
+/** 'contr' was the old default and is not one of the portal's choices. */
+const userTypeOf = (value?: string | null) => (!value || value === 'contr' ? DEFAULT_USERTYPE : value);
+const sessionIdOf = (res: Response) =>
+    ((res.headers.getSetCookie?.() ?? []).join('; ') || res.headers.get('set-cookie') || '').match(/PHPSESSID=[^;]+/)?.[0];
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
 export interface PortalCredentials {
@@ -38,13 +48,13 @@ export class SLTPortalAuthService {
         const saved = row?.value as { username?: string; usertype?: string; passwordSealed?: string } | null | undefined;
         if (saved?.username && saved.passwordSealed) {
             const password = openSecret(saved.passwordSealed);
-            if (password) return { username: saved.username, password, usertype: saved.usertype || 'contr', source: 'database' };
+            if (password) return { username: saved.username, password, usertype: userTypeOf(saved.usertype), source: 'database' };
             console.warn('[SLT-AUTH] The saved portal password cannot be decrypted; enter it again on the admin page.');
         }
         const username = process.env.SLT_PORTAL_USERNAME;
         const password = process.env.SLT_PORTAL_PASSWORD;
         if (!username || !password) return null;
-        return { username, password, usertype: process.env.SLT_PORTAL_USERTYPE || 'contr', source: 'environment' };
+        return { username, password, usertype: userTypeOf(process.env.SLT_PORTAL_USERTYPE), source: 'environment' };
     }
 
     /** What the admin page shows. Never includes the password. */
@@ -53,7 +63,7 @@ export class SLTPortalAuthService {
         const row = await prisma.systemSetting.findUnique({ where: { key: LOGIN_STATE_KEY } });
         return {
             username: credentials?.username ?? '',
-            usertype: credentials?.usertype ?? 'contr',
+            usertype: credentials?.usertype ?? DEFAULT_USERTYPE,
             source: credentials?.source ?? null,
             lastLogin: (row?.value as unknown as PortalLoginState | undefined) ?? null,
         };
@@ -130,30 +140,27 @@ export class SLTPortalAuthService {
         return sltCookie;
     }
 
-    /** The portal hands out a session id even for a wrong password, so the new session is checked before it counts. */
+    /** The portal hands out a session id even for a wrong password, so the session is checked before it counts. */
     private static async login(input: { username: string; password: string; usertype: string }): Promise<
         { outcome: 'ok'; cookie: string } | { outcome: 'refused' } | { outcome: 'unreachable' }
     > {
         try {
             console.log(`[SLT-AUTH] Logging in to SLT Portal as ${input.username}...`);
-            const params = new URLSearchParams();
-            params.append('username', input.username);
-            params.append('password', input.password);
-            params.append('usertype', input.usertype);
+            const page = await fetch(LOGIN_PAGE, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(60000) });
+            const first = sessionIdOf(page);
+            const token = (await page.text()).match(/name="token"\s+value="([^"]*)"/)?.[1];
+            if (!page.ok || !first || !token) return { outcome: 'unreachable' };
 
-            const res = await fetch('https://serviceportal.slt.lk/iShamp/login', {
+            const res = await fetch(LOGIN_ACTION, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': USER_AGENT },
-                body: params.toString(),
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': USER_AGENT, 'Cookie': first },
+                body: new URLSearchParams({ token, username: input.username, password: input.password, usertype: input.usertype }).toString(),
                 redirect: 'manual',
                 signal: AbortSignal.timeout(60000),
             });
             if (res.status >= 500) return { outcome: 'unreachable' };
 
-            const setCookies = res.headers.getSetCookie ? res.headers.getSetCookie() : [];
-            const cookie = (setCookies.join('; ') || res.headers.get('set-cookie') || '').match(/PHPSESSID=[^;]+/)?.[0];
-            if (!cookie) return { outcome: 'refused' };
-
+            const cookie = sessionIdOf(res) ?? first;
             const check = await this.verifyCookie(cookie);
             if (check === 'unknown') return { outcome: 'unreachable' };
             return check === 'active' ? { outcome: 'ok', cookie } : { outcome: 'refused' };
@@ -194,7 +201,7 @@ export class SLTPortalAuthService {
             await NotificationService.notifyByAudience({
                 audience: 'ADMINISTRATORS',
                 title: 'SLT portal sign-in failed',
-                message: `${reason} Returns and orders missing from the worklist are not checked until this is fixed. Enter the login on the SLT Portal Login page.`,
+                message: `${reason} Pages that need a signed-in session cannot be read until this is fixed; the worklist, completed sync and search are not affected. Enter the login on the SLT Portal Login page.`,
                 type: 'SYSTEM',
                 priority: 'HIGH',
                 link: '/admin/settings/slt-portal',
@@ -208,17 +215,16 @@ export class SLTPortalAuthService {
 
     private static async verifyCookie(cookie: string): Promise<SessionCheck> {
         try {
-            const res = await fetch('https://serviceportal.slt.lk/iShamp/contr/dynamic_load?x=ftthbomload&z=SLTS', {
+            const res = await fetch(SIGNED_IN_PAGE, {
                 headers: { 'Cookie': cookie, 'User-Agent': USER_AGENT },
+                redirect: 'manual',
                 signal: AbortSignal.timeout(60000),
             });
             if (res.status >= 500) return 'unknown';
             if (!res.ok) return 'inactive';
             const text = await res.text();
-            if (text.includes('login') || text.includes('Username') || text.includes('Password')) {
-                return 'inactive';
-            }
-            return 'active';
+            // A visitor who is not signed in gets the page with a script that sends them to login.php
+            return /document\.location\s*=\s*["']login/.test(text) ? 'inactive' : 'active';
         } catch {
             return 'unknown';
         }
