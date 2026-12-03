@@ -4,8 +4,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import PortalCompareTable from './order-action/PortalCompareTable';
 
 interface PortalMaterials {
+    saved: Array<{ code: string; name: string; quantity: number; usageType: string }>;
+    lastSave: { at: string; by: string | null; reason: string | null } | null;
     fetchedAt: string | null;
     nextCheckAt: string | null;
     lastError: string | null;
@@ -96,6 +99,19 @@ export default function PortalMaterialsPanel({ orderId }: { orderId: string }) {
                         ))}
                     </tbody>
                 </table>
+            )}
+
+            {data && data.saved?.length > 0 && materials.length > 0 && (
+                <div className="space-y-1">
+                    <h4 className="text-xs font-bold text-slate-900">i-Shamp against the saved ERP material</h4>
+                    <PortalCompareTable lines={data.items} saved={data.saved} />
+                    {data.lastSave && (
+                        <p className="text-xs text-slate-700">
+                            Saved by {data.lastSave.by ?? 'a user'} on {when(data.lastSave.at)}.
+                            {data.lastSave.reason && <> Reason for difference: <b>{data.lastSave.reason}</b></>}
+                        </p>
+                    )}
+                </div>
             )}
 
             {work.length > 0 && (

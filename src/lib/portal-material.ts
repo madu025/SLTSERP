@@ -123,13 +123,14 @@ export function parsePortalMaterialPage(html: string, soNum: string): PortalMate
  * wastage field are entered by hand and are never returned here. Lines without a row in the list are named in `manual`.
  */
 export function portalLinesToMatrix(
-    lines: Array<{ code: string; quantity: number; isWork?: boolean; erp: { code: string } | null }>,
+    lines: Array<{ code: string; quantity: number; isWork?: boolean; existing?: boolean; erp: { code: string } | null }>,
     config: ReadonlyArray<{ key: string; companyCode: string; sltCode: string; usageType: string }>,
 ): { values: Record<string, number>; manual: string[] } {
     const values: Record<string, number> = {};
     const manual: string[] = [];
     for (const line of lines) {
-        if (line.isWork) continue;
+        // Existing material (already at the premises) is never counted against the contractor (owner, 3 Dec 2026); re-used is
+        if (line.isWork || line.existing) continue;
         const code = line.erp?.code;
         const row = code
             ? config.find((c) => (c.usageType === 'USED' || c.usageType === 'USED_F1') && (c.companyCode === code || c.sltCode === code))

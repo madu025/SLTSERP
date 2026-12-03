@@ -7,6 +7,7 @@ import {
     AFTER_INSTALL_STATUSES, FIRST_CHECK_AFTER_MS, PORTAL_TO_ERP_ITEM, isWorkNotMaterial, nextMaterialCheck, parsePortalMaterialPage, sameMaterial,
     type PortalLogEntry, type PortalMaterialLine,
 } from '@/lib/portal-material';
+import { SODPortalDeviationService } from './sod-portal-deviation.service';
 
 /** One page takes 15-36 s; a pass stops here and the rest wait for the next one. */
 const PASS_BUDGET_MS = 5 * 60 * 1000;
@@ -150,6 +151,7 @@ export class SODPortalMaterialService {
         const codes = items.map((l) => PORTAL_TO_ERP_ITEM[l.code]).filter(Boolean);
         const erp = await prisma.inventoryItem.findMany({ where: { code: { in: codes } }, select: { code: true, name: true, unit: true } });
         return {
+            ...await SODPortalDeviationService.savedForOrder(serviceOrderId),
             fetchedAt: row.fetchedAt,
             nextCheckAt: row.nextCheckAt,
             lastError: row.lastError,

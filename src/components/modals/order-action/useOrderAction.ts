@@ -12,6 +12,8 @@ import {
     matrixItemAllowsWastage
 } from "@/config/sod-matrix-config";
 import { portalLinesToMatrix } from "@/lib/portal-material";
+import { compareMaterial } from '@/lib/portal-material-deviation';
+import type { PortalCompareLine } from './PortalCompareTable';
 
 interface BridgeMaterialDetail {
     ITEM?: string;
@@ -32,6 +34,18 @@ export function useOrderAction(
     const [date, setDate] = useState<Date | undefined>(undefined);
     const [comment, setComment] = useState("");
     const [deviationReason, setDeviationReason] = useState("");
+    // The order's i-Shamp lines, to compare what is typed with what the portal holds
+    const [portalLines, setPortalLines] = useState<PortalCompareLine[]>([]);
+    useEffect(() => {
+        setPortalLines([]);
+        if (!orderData?.id) return;
+        let current = true;
+        fetch(`/api/service-orders/portal-materials?orderId=${orderData.id}`)
+            .then(res => res.ok ? res.json() : null)
+            .then(json => { if (current) setPortalLines(json?.data?.items ?? []); })
+            .catch(() => { /* no comparison without the stored list; the server still checks on save */ });
+        return () => { current = false; };
+    }, [orderData?.id]);
     const [reason, setReason] = useState("");
     const [customReason, setCustomReason] = useState("");
     const [ontType, setOntType] = useState<'NEW' | 'EXISTING'>('NEW');
@@ -551,6 +565,16 @@ export function useOrderAction(
             comment: m.comment
         }));
 
+        // What differs from i-Shamp is shown and confirmed before it is saved; the server also asks for the reason
+        const differences = compareMaterial(portalLines, materialUsage.map(m => ({
+            code: items.find(i => i.id === m.itemId)?.code ?? '', quantity: m.quantity, usageType: m.usageType
+        }))).differences;
+        if (portalLines.length > 0 && differences.length > 0) {
+            if (!deviationReason.trim()) { toast.error('The material differs from i-Shamp: enter the reason first'); return; }
+            const list = differences.map(d => `${items.find(i => i.code === d.code)?.name ?? d.code}: i-Shamp ${d.portalQty}, you entered ${d.erpQty}`).join('\n');
+            if (!window.confirm(`These differ from i-Shamp:\n\n${list}\n\nReason: ${deviationReason.trim()}\n\nSave with these changes?`)) return;
+        }
+
         onConfirm({
             date: date.toISOString(),
             comment,
@@ -716,12 +740,15 @@ export function useOrderAction(
             });
             const json = await res.json();
             if (!res.ok) throw new Error(json.error?.message || json.error || json.message || 'Material sync failed');
+            setPortalLines(json.data?.items ?? []);
             const { values, manual } = portalLinesToMatrix(json.data?.items ?? [], SOD_STANDARD_MATRIX_CONFIG);
             const keys = Object.keys(values);
             keys.forEach(key => updateMatrixValue(key, String(values[key])));
             setMaterialViewMode('MATRIX');
             if (keys.length === 0 && manual.length === 0) toast.warning('i-Shamp has no material for this order yet.');
             else toast.success(`${keys.length} item(s) filled from i-Shamp. Enter G1 and wastage by hand.`);
+            const existing = (json.data?.items ?? []).filter((l: PortalCompareLine) => l.existing && !l.isWork).length;
+            if (existing > 0) toast.info(`${existing} Existing item(s) not filled: they are not counted.`);
             if (manual.length > 0) toast.warning(`Enter by hand: ${manual.join(', ')}`, { duration: 15000 });
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Material sync failed');
@@ -816,6 +843,11 @@ export function useOrderAction(
             materialSyncing,
             deviationReason,
             setDeviationReason,
+            portalLines,
+            enteredMaterial: formatMaterialUsage(extendedMaterialRows).map(m => ({
+                code: items.find(i => i.id === m.itemId)?.code ?? '', name: items.find(i => i.id === m.itemId)?.name ?? '',
+                quantity: Number(m.quantity), usageType: m.usageType
+            })),
             applyPreset,
             setMaterialViewMode,
             updateMatrixValue,

@@ -26,7 +26,7 @@ export interface DeviationLine {
  * hand and the portal does not hold them, so they are never a difference.
  */
 export function compareMaterial(
-    portal: Array<{ code: string; quantity: number }>,
+    portal: Array<{ code: string; quantity: number; existing?: boolean }>,
     erp: Array<{ code: string; quantity: number; usageType: string }>,
 ): { differences: DeviationLine[]; g1: number; wastage: number } {
     const totals = new Map<string, { portalQty: number; erpQty: number }>();
@@ -37,7 +37,7 @@ export function compareMaterial(
     };
     for (const line of portal) {
         const code = PORTAL_TO_ERP_ITEM[line.code];
-        if (code) entry(code).portalQty += Number(line.quantity);
+        if (code && !line.existing) entry(code).portalQty += Number(line.quantity);
     }
     let g1 = 0;
     let wastage = 0;

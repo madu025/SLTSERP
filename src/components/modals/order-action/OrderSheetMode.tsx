@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Contractor, InventoryItem, MaterialUsageRow, OrderActionData } from "@/types/service-order/order-action.types";
 import { OrderAssignmentSection } from "./OrderAssignmentSection";
+import PortalCompareTable, { type PortalCompareLine } from "./PortalCompareTable";
 import { MATERIAL_CATEGORY_ORDER } from "@/config/inventory-categories";
 import { toast } from "sonner";
 import { useQuery } from "@tanstack/react-query";
@@ -96,6 +97,8 @@ interface OrderSheetModeProps {
         removeErectedPoleRow: (index: number) => void;
         handlePortalImport: () => void;
         handleMaterialSync?: () => void;
+        portalLines?: PortalCompareLine[];
+        enteredMaterial?: Array<{ code: string; name: string; quantity: number; usageType: string }>;
         materialSyncing?: boolean;
         deviationReason?: string;
         setDeviationReason?: (value: string) => void;
@@ -421,6 +424,7 @@ export function OrderSheetMode({
                     </div>
                 }>
                     <div className="space-y-2">
+                        <PortalCompareTable lines={controls.portalLines ?? []} saved={controls.enteredMaterial ?? []} />
                         <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200">
                             Reason for difference from i-Shamp (required only when your quantities differ)
                             <input type="text" maxLength={500} value={controls.deviationReason ?? ""} onChange={(e) => controls.setDeviationReason?.(e.target.value)}

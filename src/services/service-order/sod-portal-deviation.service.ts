@@ -4,7 +4,7 @@ import { AppError } from '@/lib/error';
 import { resolveOpmcScope } from '@/lib/opmc-scope';
 import { PORTAL_MATERIAL_FROM, compareMaterial, describeDifferences, isPortalMaterialEligible } from '@/lib/portal-material-deviation';
 
-type PortalLine = { code: string; quantity: number };
+type PortalLine = { code: string; quantity: number; existing?: boolean };
 
 export class SODPortalDeviationService {
     /**
@@ -42,6 +42,19 @@ export class SODPortalDeviationService {
                 items: usage.map((u) => ({ code: u.item.code, quantity: Number(u.quantity), usageType: u.usageType })) as Prisma.InputJsonValue,
             },
         });
+    }
+
+    /** What is saved on the order now, and who saved it last, for the comparison on the order view. */
+    static async savedForOrder(serviceOrderId: string) {
+        const [usage, save] = await Promise.all([
+            prisma.sODMaterialUsage.findMany({ where: { serviceOrderId }, select: { quantity: true, usageType: true, item: { select: { code: true, name: true } } } }),
+            prisma.sodErpMaterialVersion.findFirst({ where: { serviceOrderId }, orderBy: { savedAt: 'desc' } }),
+        ]);
+        const savedBy = save?.savedById ? (await prisma.user.findUnique({ where: { id: save.savedById }, select: { name: true } }))?.name ?? null : null;
+        return {
+            saved: usage.map((u) => ({ code: u.item.code, name: u.item.name, quantity: Number(u.quantity), usageType: u.usageType })),
+            lastSave: save ? { at: save.savedAt, by: savedBy, reason: save.reason } : null,
+        };
     }
 
     static async report(userId: string, filters: { from?: Date; to?: Date; rtom?: string }) {
