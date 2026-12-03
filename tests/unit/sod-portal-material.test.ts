@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isWorkNotMaterial, materialState, nextMaterialCheck, parsePortalMaterialPage } from '@/lib/portal-material';
+import { isWorkNotMaterial, materialState, nextMaterialCheck, parsePortalMaterialPage, portalLinesToMatrix } from '@/lib/portal-material';
+import { SOD_STANDARD_MATRIX_CONFIG } from '@/config/sod-matrix-config';
 
 const row = (code: string, qty: string, extra = '') =>
     `<tr><td>${code}</td> <td>desc ${code}</td> <td><input type="number" id="othvalue" value="${qty}" ></td> <td><input type="checkbox" ${extra}></td> <td><input type="checkbox" ></td></tr>`;
@@ -47,4 +48,20 @@ test('the page header status and the LOGS entries are read; the list icon follow
     assert.equal(materialState({ ...read, readAsCompleted: true }), 'FINAL');
     assert.equal(materialState({ ...read, changedAfterVerify: true }), 'CHANGED');
     assert.equal(materialState({ ...read, verifiedAt: new Date() }), 'VERIFIED');
+});
+
+test('the drop wire metres of the page become a drop wire line', () => {
+    const result = parsePortalMaterialPage(`${page.replace('value="55"', 'value="FTTH-DW"')}<input id="dwvalue" value="93">`, 'SOD123');
+    assert.deepEqual(result?.items.at(-1), { code: 'FTTH-DW', description: 'Drop wire (metres)', quantity: 93, existing: false, reused: false });
+});
+
+test('the completion form gets F1 and the listed items from the portal; G1 and wastage are never filled', () => {
+    const line = (code: string, quantity: number, erp: string | null, isWork = false) => ({ code, quantity, isWork, erp: erp ? { code: erp } : null });
+    const { values, manual } = portalLinesToMatrix([
+        line('FTTH-DW', 93, 'OSP-HC-CBL-DW'), line('DW-RT', 8, 'OSP-NC-ACC-DWRETNER'),
+        line('Internal Wire', 2, 'OSP-CC-CAB-INTNALTC-1X0.65MM'), line('OSPWIR011', 3, 'OSP-CC-CAB-INTNALTC-1X0.65MM'),
+        line('OSPACC005', 4, null), line('FT-DP-VP-ID', 1, null, true),
+    ], SOD_STANDARD_MATRIX_CONFIG);
+    assert.deepEqual(values, { F1: 93, DW_RT: 8, IN_W_SINGLE_PAIR: 5 });
+    assert.deepEqual(manual, ['OSPACC005 x 4']);
 });

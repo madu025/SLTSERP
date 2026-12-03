@@ -3,7 +3,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import { format } from "date-fns";
 import { 
-    CalendarIcon, Trash2, CheckCircle2, Import
+    CalendarIcon, Trash2, CheckCircle2, Import, RefreshCw
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -95,6 +95,8 @@ interface OrderSheetModeProps {
         updateErectedPoleRow: (index: number, field: 'poleType' | 'poleNumber', val: string) => void;
         removeErectedPoleRow: (index: number) => void;
         handlePortalImport: () => void;
+        handleMaterialSync?: () => void;
+        materialSyncing?: boolean;
         applyPreset: (presetName: string) => void;
         setMaterialViewMode?: (mode: 'MATRIX' | 'TABLE') => void;
         updateMatrixValue?: (key: string, value: string) => void;
@@ -398,6 +400,12 @@ export function OrderSheetMode({
                     <div className="flex flex-wrap items-center gap-1.5">
                         <Segmented label="Material view" value={matrixMode ? 'MATRIX' : 'TABLE'} onChange={(v) => controls.setMaterialViewMode?.(v)}
                             options={[['MATRIX', 'Standard list'], ['TABLE', 'Custom rows']]} />
+                        <button type="button" onClick={controls.handleMaterialSync} disabled={controls.materialSyncing}
+                            title="Read the material entered in i-Shamp now: fills F1 and the other items. G1 and wastage are typed by hand."
+                            className="inline-flex h-7 items-center gap-1 rounded border border-emerald-700 bg-emerald-700 px-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60">
+                            <RefreshCw className={`h-3 w-3 ${controls.materialSyncing ? 'animate-spin' : ''}`} />
+                            {controls.materialSyncing ? 'Reading i-Shamp...' : 'Material sync'}
+                        </button>
                         <button type="button" onClick={controls.handlePortalImport} title="Fill the quantities from what the SLT portal reported"
                             className="inline-flex h-7 items-center gap-1 rounded border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
                             <Import className="h-3 w-3" />Fill from portal

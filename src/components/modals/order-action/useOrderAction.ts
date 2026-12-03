@@ -11,6 +11,7 @@ import {
     wastageKeyFor,
     matrixItemAllowsWastage
 } from "@/config/sod-matrix-config";
+import { portalLinesToMatrix } from "@/lib/portal-material";
 
 interface BridgeMaterialDetail {
     ITEM?: string;
@@ -701,6 +702,31 @@ export function useOrderAction(
         });
     }, [findItemForMatrixConfig, items, matrixPoleNumber]);
 
+    const [materialSyncing, setMaterialSyncing] = useState(false);
+    // Reads the order's i-Shamp material now and fills F1 and the other listed items. G1 and wastage stay as typed.
+    const handleMaterialSync = useCallback(async () => {
+        if (!orderData?.id) return;
+        setMaterialSyncing(true);
+        try {
+            const res = await fetch('/api/service-orders/portal-materials', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderId: orderData.id })
+            });
+            const json = await res.json();
+            if (!res.ok) throw new Error(json.error?.message || json.error || json.message || 'Material sync failed');
+            const { values, manual } = portalLinesToMatrix(json.data?.items ?? [], SOD_STANDARD_MATRIX_CONFIG);
+            const keys = Object.keys(values);
+            keys.forEach(key => updateMatrixValue(key, String(values[key])));
+            setMaterialViewMode('MATRIX');
+            if (keys.length === 0 && manual.length === 0) toast.warning('i-Shamp has no material for this order yet.');
+            else toast.success(`${keys.length} item(s) filled from i-Shamp. Enter G1 and wastage by hand.`);
+            if (manual.length > 0) toast.warning(`Enter by hand: ${manual.join(', ')}`, { duration: 15000 });
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Material sync failed');
+        } finally {
+            setMaterialSyncing(false);
+        }
+    }, [orderData?.id, updateMatrixValue]);
+
     const updateMatrixPoleNumber = useCallback((val: string) => {
         const upper = val.toUpperCase();
         setMatrixPoleNumber(upper);
@@ -783,6 +809,8 @@ export function useOrderAction(
             },
             removeErectedPoleRow: (idx: number) => setErectedPoles(erectedPoles.filter((_, i) => i !== idx)),
             handlePortalImport,
+            handleMaterialSync,
+            materialSyncing,
             applyPreset,
             setMaterialViewMode,
             updateMatrixValue,

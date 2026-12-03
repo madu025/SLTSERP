@@ -57,6 +57,7 @@ export const PORTAL_TO_ERP_ITEM: Readonly<Record<string, string>> = {
     'Internal Wire': 'OSP-CC-CAB-INTNALTC-1X0.65MM',
     'OSPWIR011': 'OSP-CC-CAB-INTNALTC-1X0.65MM',
     'UTP-TER': 'NWE-ACC-RJ45',
+    'FTTH-DW': 'OSP-HC-CBL-DW',
 };
 
 /** Package types, pole concreting and cable installation are work done, not material. */
@@ -88,6 +89,12 @@ export function parsePortalMaterialPage(html: string, soNum: string): PortalMate
         const value = tag.match(/\bvalue="([^"]*)"/)?.[1]?.trim();
         if (id && value) readings[id] = value;
     }
+    // Drop wire is not a table row: the page holds its type (dw) and the metres used (dwvalue)
+    const metres = Number(readings.dwvalue ?? 0);
+    if (Number.isFinite(metres) && metres > 0) {
+        items.push({ code: readings.dw || 'FTTH-DW', description: 'Drop wire (metres)', quantity: metres, existing: false, reused: false });
+    }
+
     const tokens = (part: string) => part.replace(/<script[\s\S]*?<\/script>/gi, '').split(/<[^>]+>/).map((t) => strip(t)).filter(Boolean);
     const header = tokens(html);
     const after = (label: string) => {
@@ -106,6 +113,28 @@ export function parsePortalMaterialPage(html: string, soNum: string): PortalMate
         }
     }
     return { status: after('STATUS'), statusDate: after('STATUS DATE'), log, items, readings };
+}
+
+/**
+ * Portal lines as quantities of the completion form's standard list. The drop wire metres are F1 only: G1 and every
+ * wastage field are entered by hand and are never returned here. Lines without a row in the list are named in `manual`.
+ */
+export function portalLinesToMatrix(
+    lines: Array<{ code: string; quantity: number; isWork?: boolean; erp: { code: string } | null }>,
+    config: ReadonlyArray<{ key: string; companyCode: string; sltCode: string; usageType: string }>,
+): { values: Record<string, number>; manual: string[] } {
+    const values: Record<string, number> = {};
+    const manual: string[] = [];
+    for (const line of lines) {
+        if (line.isWork) continue;
+        const code = line.erp?.code;
+        const row = code
+            ? config.find((c) => (c.usageType === 'USED' || c.usageType === 'USED_F1') && (c.companyCode === code || c.sltCode === code))
+            : undefined;
+        if (row) values[row.key] = (values[row.key] ?? 0) + line.quantity;
+        else manual.push(`${line.code} x ${line.quantity}`);
+    }
+    return { values, manual };
 }
 
 export const sameMaterial = (a: PortalMaterialLine[], b: PortalMaterialLine[]): boolean => {
