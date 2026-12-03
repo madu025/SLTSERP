@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { CHUNK_RECOVERY_SCRIPT } from '../../src/lib/chunk-recovery';
+import { CHUNK_RECOVERY_SCRIPT, isChunkError, nextChunkReload } from '../../src/lib/chunk-recovery';
 
 /** Runs the inline script against a fake window and returns what the page did. */
 function run() {
@@ -49,4 +49,13 @@ test('the script is in the head of every page, and pages are not cached for long
     assert.ok(fs.readFileSync('src/app/layout.tsx', 'utf8').includes('CHUNK_RECOVERY_SCRIPT'));
     const cfg = fs.readFileSync('next.config.ts', 'utf8');
     assert.ok(cfg.includes('no-cache, must-revalidate') && cfg.includes('_next/static'), 'pages revalidate; build files keep their cache');
+});
+
+test('the error page waits out a deploy: chunk errors are recognised and retried a limited number of times', () => {
+    assert.ok(isChunkError({ name: 'ChunkLoadError', message: 'Failed to load chunk /_next/static/chunks/a.js from module 1' }));
+    assert.ok(!isChunkError(new TypeError('x is undefined')));
+    assert.equal(nextChunkReload([], 1000)?.delayMs, 0);
+    assert.equal(nextChunkReload([500], 1000)?.delayMs, 20_000);
+    assert.equal(nextChunkReload(Array(8).fill(500), 1000), null);
+    assert.equal(nextChunkReload(Array(8).fill(0), 11 * 60_000)?.delayMs, 0);
 });

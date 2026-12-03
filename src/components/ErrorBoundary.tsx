@@ -4,6 +4,7 @@
 import {  Component, ErrorInfo, ReactNode  } from 'react';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { isChunkError, nextChunkReload } from '@/lib/chunk-recovery';
 
 interface Props {
     children: ReactNode;
@@ -14,6 +15,8 @@ interface State {
     hasError: boolean;
     error: Error | null;
     errorInfo: ErrorInfo | null;
+    /** a new version is being installed: the page reloads by itself */
+    updating?: boolean;
 }
 
 export class ErrorBoundary extends Component<Props, State> {
@@ -35,6 +38,9 @@ export class ErrorBoundary extends Component<Props, State> {
     }
 
     componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+        // a screen part that cannot be loaded during a deploy lands here, not in the page-head recovery script
+        if (isChunkError(error)) this.reloadForNewVersion();
+
         // Log to console in development
         if (process.env.NODE_ENV === 'development') {
             console.error('React Error Boundary caught an error:', error, errorInfo);
@@ -49,6 +55,17 @@ export class ErrorBoundary extends Component<Props, State> {
         });
     }
 
+    reloadForNewVersion() {
+        let history: number[] = [];
+        try { history = JSON.parse(sessionStorage.getItem('chunk-reload-history') || '[]'); } catch { /* storage blocked */ }
+        const next = nextChunkReload(history, Date.now());
+        if (!next) return;
+        // without storage the attempts cannot be counted, so no automatic reload (it could loop for ever)
+        try { sessionStorage.setItem('chunk-reload-history', JSON.stringify(next.history)); } catch { return; }
+        this.setState({ updating: true });
+        setTimeout(() => window.location.reload(), next.delayMs);
+    }
+
     handleReset = () => {
         this.setState({
             hasError: false,
@@ -60,6 +77,16 @@ export class ErrorBoundary extends Component<Props, State> {
 
     render() {
         if (this.state.hasError) {
+            if (this.state.updating) {
+                return (
+                    <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-slate-50 p-4 text-center" role="status">
+                        <RefreshCw className="w-8 h-8 animate-spin text-blue-700" />
+                        <p className="text-lg font-bold text-slate-900">A new version is being installed</p>
+                        <p className="text-sm text-slate-700">This page reloads by itself in a few seconds.</p>
+                    </div>
+                );
+            }
+
             // Custom fallback
             if (this.props.fallback) {
                 return this.props.fallback;
