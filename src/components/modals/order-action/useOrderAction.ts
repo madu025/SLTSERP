@@ -44,8 +44,11 @@ export function useOrderAction(
     }, []);
     // The order's i-Shamp lines, to compare what is typed with what the portal holds
     const [portalLines, setPortalLines] = useState<PortalCompareLine[]>([]);
+    // The stored read of this order, kept to fill an empty form with it once
+    const [storedPortal, setStoredPortal] = useState<{ orderId: string; items: PortalCompareLine[]; savedBefore: boolean } | null>(null);
     useEffect(() => {
         setPortalLines([]);
+        setStoredPortal(null);
         if (!orderData?.id) return;
         let current = true;
         fetch(`/api/service-orders/portal-materials?orderId=${orderData.id}`)
@@ -53,6 +56,7 @@ export function useOrderAction(
             .then(json => {
                 if (!current) return;
                 setPortalLines(json?.data?.items ?? []);
+                setStoredPortal({ orderId: orderData.id, items: json?.data?.items ?? [], savedBefore: !!json?.data?.lastSave || !!json?.data?.existing?.length });
                 const kept: Array<{ itemId: string; quantity: number; usageType: string }> = json?.data?.existing ?? [];
                 if (kept.length === 0) return;
                 setExtendedMaterialRows(prev => kept.reduce((rows, k) => {
@@ -775,6 +779,39 @@ export function useOrderAction(
         return !!target && !!extendedMaterialRows.find(r => r.itemId === target.itemId)?.existing?.[target.field];
     };
 
+    const fillFromPortalLines = useCallback((lines: PortalCompareLine[]) => {
+        const { values, existing: existingKeys, manual } = portalLinesToMatrix(lines, SOD_STANDARD_MATRIX_CONFIG);
+        const keys = Object.keys(values);
+        keys.forEach(key => { updateMatrixValue(key, String(values[key])); setMatrixExisting(key, existingKeys.includes(key)); });
+        setMaterialViewMode('MATRIX');
+        // pole numbers from the portal's POLES section
+        const poles = lines.flatMap((l: PortalCompareLine) => {
+            const cfg = SOD_STANDARD_MATRIX_CONFIG.find(c => c.category === 'POLES' && !!l.erp && c.companyCode === l.erp.code);
+            return cfg && l.serial ? [{ poleType: cfg.key, poleNumber: l.serial.toUpperCase() }] : [];
+        });
+        if (poles.length > 0) {
+            // PLC-CON lines of the portal say how many of the poles were concreted
+            const concreted = lines.filter((l: PortalCompareLine) => /^PLC-CON/i.test(l.code)).reduce((n: number, l: PortalCompareLine) => n + l.quantity, 0);
+            setErectedPoles(poles.map((p: { poleType: string; poleNumber: string }, i: number) => ({ ...p, poleType: withPoleConcrete(p.poleType, i < concreted) })));
+            setMatrixPoleNumber(poles[0].poleNumber);
+        }
+        if (keys.length === 0 && manual.length === 0) toast.warning('i-Shamp has no material for this order yet.');
+        else toast.success(`${keys.length} item(s) filled from i-Shamp. Enter G1 and wastage by hand.`);
+        if (existingKeys.length > 0) toast.info(`${existingKeys.length} item(s) marked Existing: recorded only, not counted.`);
+        if (manual.length > 0) toast.warning(`Enter by hand: ${manual.join(', ')}`, { duration: 15000 });
+    }, [updateMatrixValue, setMatrixExisting]);
+
+    // Material already read from i-Shamp (for example from the order's detail view) fills a form that has nothing saved
+    const storedFilledRef = useRef<string | null>(null);
+    useEffect(() => {
+        if (!isOpen) { storedFilledRef.current = null; return; }
+        if (!storedPortal || storedPortal.orderId !== orderData?.id || items.length === 0) return;
+        if (storedFilledRef.current === storedPortal.orderId) return;
+        storedFilledRef.current = storedPortal.orderId;
+        if (storedPortal.savedBefore || orderData.materialUsage?.length || storedPortal.items.length === 0) return;
+        fillFromPortalLines(storedPortal.items);
+    }, [isOpen, orderData, items.length, storedPortal, fillFromPortalLines]);
+
     const [materialSyncing, setMaterialSyncing] = useState(false);
     // Reads the order's i-Shamp material now and fills F1 and the other listed items. G1 and wastage stay as typed.
     const handleMaterialSync = useCallback(async () => {
@@ -787,31 +824,13 @@ export function useOrderAction(
             const json = await res.json();
             if (!res.ok) throw new Error(json.error?.message || json.error || json.message || 'Material sync failed');
             setPortalLines(json.data?.items ?? []);
-            const { values, existing: existingKeys, manual } = portalLinesToMatrix(json.data?.items ?? [], SOD_STANDARD_MATRIX_CONFIG);
-            const keys = Object.keys(values);
-            keys.forEach(key => { updateMatrixValue(key, String(values[key])); setMatrixExisting(key, existingKeys.includes(key)); });
-            setMaterialViewMode('MATRIX');
-            // pole numbers from the portal's POLES section
-            const poles = (json.data?.items ?? []).flatMap((l: PortalCompareLine) => {
-                const cfg = SOD_STANDARD_MATRIX_CONFIG.find(c => c.category === 'POLES' && !!l.erp && c.companyCode === l.erp.code);
-                return cfg && l.serial ? [{ poleType: cfg.key, poleNumber: l.serial.toUpperCase() }] : [];
-            });
-            if (poles.length > 0) {
-                // PLC-CON lines of the portal say how many of the poles were concreted
-                const concreted = (json.data?.items ?? []).filter((l: PortalCompareLine) => /^PLC-CON/i.test(l.code)).reduce((n: number, l: PortalCompareLine) => n + l.quantity, 0);
-                setErectedPoles(poles.map((p: { poleType: string; poleNumber: string }, i: number) => ({ ...p, poleType: withPoleConcrete(p.poleType, i < concreted) })));
-                setMatrixPoleNumber(poles[0].poleNumber);
-            }
-            if (keys.length === 0 && manual.length === 0) toast.warning('i-Shamp has no material for this order yet.');
-            else toast.success(`${keys.length} item(s) filled from i-Shamp. Enter G1 and wastage by hand.`);
-            if (existingKeys.length > 0) toast.info(`${existingKeys.length} item(s) marked Existing: recorded only, not counted.`);
-            if (manual.length > 0) toast.warning(`Enter by hand: ${manual.join(', ')}`, { duration: 15000 });
+            fillFromPortalLines(json.data?.items ?? []);
         } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Material sync failed');
         } finally {
             setMaterialSyncing(false);
         }
-    }, [orderData?.id, updateMatrixValue, setMatrixExisting]);
+    }, [orderData?.id, fillFromPortalLines]);
 
     const updateMatrixPoleNumber = useCallback((val: string) => {
         const upper = val.toUpperCase();
