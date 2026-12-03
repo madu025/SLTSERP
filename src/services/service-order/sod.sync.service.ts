@@ -13,7 +13,7 @@ import { SystemConfigService } from '@/services/core/system-config.service';
 import { SodStatus, SOD_RETURN_STATUSES, backfillReceiptDate, orderRaiseDateFromSoNum } from '@/lib/constants/sod-constants';
 import { authorityActorFor, isTerminalSltsStatus } from '@/lib/constants/sod-status-policy';
 import { applySodStatus, countDecision } from './sync/sod-status.writer';
-import { SyncAuditService, syncCountersOf, tickWindow } from './sync/sync-audit.service';
+import { SyncAuditService, syncCountersOf, tickWindow, COMPLETED_SYNC_EVERY_MS } from './sync/sync-audit.service';
 import { SODSltReportedMaterialService } from './sod-slt-reported-material.service';
 import { format, subMonths } from 'date-fns';
 import { safe } from '@/utils/safe-await.util';
@@ -200,8 +200,8 @@ export class SODSyncService {
         inlineCostMs: number;
     }> = [
             // Walks months of portal pages per RTOM: it timed out at 30s even as its own cron entry.
-            // Every tick (10 min) since 1 Dec 2026: a pass takes about 2 minutes on the worker.
-            { name: 'periodic-completed-sync', type: 'PERIODIC_COMPLETED_SYNC', everyMs: 10 * 60 * 1000, inlineCostMs: 0 },
+            // Every 5 minutes since 3 Dec 2026: a pass takes under 2 minutes on the worker.
+            { name: 'periodic-completed-sync', type: 'PERIODIC_COMPLETED_SYNC', everyMs: COMPLETED_SYNC_EVERY_MS, inlineCostMs: 0 },
             { name: 'periodic-global-sync', type: 'PERIODIC_GLOBAL_SYNC', everyMs: 30 * 60 * 1000, inlineCostMs: 20000 },
             { name: 'periodic-return-sync', type: 'PERIODIC_RETURN_SYNC', everyMs: 30 * 60 * 1000, inlineCostMs: 20000 },
             // OPMC-level PAT results and OPMC PAT rejections per RTOM (feed PAT). Nothing scheduled it after the

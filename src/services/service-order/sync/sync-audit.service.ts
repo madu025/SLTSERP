@@ -45,6 +45,9 @@ export function windowKeyFor(feed: SyncFeed, rtom: string | null | undefined, wi
     return `${rtom || '-' }|${minuteKey(window.start)}|${minuteKey(window.end)}`;
 }
 
+/** Cadence and dedup bucket of the completed/approved sync (5 minutes since 3 Dec 2026); both must be the same value. */
+export const COMPLETED_SYNC_EVERY_MS = 5 * 60 * 1000;
+
 /**
  * The pass identity for a scheduled feed: the Master Tick bucket it belongs to.
  *

@@ -8,7 +8,7 @@ import { SodStatus, backfillReceiptDate } from '@/lib/constants/sod-constants';
 import { format, endOfMonth, subDays } from 'date-fns';
 import { applySodStatus, countDecision } from './sync/sod-status.writer';
 import { isTerminalSltsStatus } from '@/lib/constants/sod-status-policy';
-import { SyncAuditService, tickWindow } from './sync/sync-audit.service';
+import { SyncAuditService, tickWindow, COMPLETED_SYNC_EVERY_MS } from './sync/sync-audit.service';
 import { emptySyncCounters } from './sync/types';
 import { safe } from '@/utils/safe-await.util';
 
@@ -31,7 +31,7 @@ export class CompletedSODSyncService {
     }> {
         const window = customStartDate
             ? { start: new Date(customStartDate), end: customEndDate ? new Date(customEndDate) : new Date() }
-            : tickWindow();
+            : tickWindow(new Date(), COMPLETED_SYNC_EVERY_MS);
         const run = await SyncAuditService.startRun({ feed: 'COMPLETED', window });
         if (run.state !== 'STARTED') {
             console.log(`[COMPLETED-SOD-SYNC] Pass refused (${run.state}, key ${run.windowKey})`);
