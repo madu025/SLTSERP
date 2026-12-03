@@ -20,7 +20,8 @@ interface SODMaterialMatrixGridProps {
     matrixValues: Record<string, string>;
     onUpdateMatrixValue: (key: string, val: string) => void;
     poleNumber: string;
-    onUpdatePoleNumber: (val: string) => void;
+    /** the pole tags of the erected poles */
+    poleEntry: React.ReactNode;
     onReset?: () => void;
     materialSource?: string;
     dropWireDistance?: number | null;
@@ -55,7 +56,7 @@ export function SODMaterialMatrixGrid({
     matrixValues,
     onUpdateMatrixValue,
     poleNumber,
-    onUpdatePoleNumber,
+    poleEntry,
     onReset,
     dropWireDistance,
     stockByCode,
@@ -146,8 +147,7 @@ export function SODMaterialMatrixGrid({
                                                     </span>
                                                 </td>
                                                 <td colSpan={3} className="px-2 py-1">
-                                                    <input value={poleNumber} onChange={(e) => onUpdatePoleNumber(e.target.value.toUpperCase())} placeholder={item.placeholder} aria-label={item.name}
-                                                        className={cn("h-8 w-full rounded border px-2 font-mono text-sm uppercase", summary.poleNumberMissing ? "border-red-600 bg-red-50 dark:bg-red-950/40" : "border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900")} />
+                                                    {poleEntry}
                                                 </td>
                                             </tr>
                                         );

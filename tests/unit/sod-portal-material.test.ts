@@ -1,3 +1,4 @@
+import { composePoleTag, isCompletePoleTag, parsePoleTag } from '../../src/lib/pole-tag';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -108,4 +109,14 @@ test('poles are read with their serial number, and their count is never taken as
     const items = parsePortalMaterialPage(html, 'SOD123')!.items;
     assert.equal(items.find((i) => i.code === 'FTTH-DW')?.quantity, 63);
     assert.deepEqual(items.find((i) => i.code === 'PL-C-5.6-CE'), { code: 'PL-C-5.6-CE', description: 'Pole', quantity: 1, existing: false, reused: false, serial: '407' });
+});
+
+test('a pole tag is the maker prefix, the number and LL; only a known prefix with a number is complete', () => {
+    const makers = [{ name: 'Nes', prefix: 'SLT-NES' }];
+    assert.equal(composePoleTag('SLT-NES', '3263'), 'SLT-NES-3263-LL');
+    assert.deepEqual(parsePoleTag('SLT-AGGA-3048-LL'), { prefix: 'SLT-AGGA', number: '3048' });
+    assert.deepEqual(parsePoleTag(composePoleTag('SLT-ICW', '')), { prefix: 'SLT-ICW', number: '' });
+    assert.deepEqual(parsePoleTag('407'), { prefix: '', number: '407' });
+    assert.ok(isCompletePoleTag('SLT-NES-3263-LL', makers));
+    assert.ok(!isCompletePoleTag('407', makers) && !isCompletePoleTag('SLT-NES--LL', makers) && !isCompletePoleTag('SLT-ICW-723-LL', makers));
 });

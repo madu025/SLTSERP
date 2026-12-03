@@ -1225,6 +1225,12 @@ export const SIDEBAR_MENU: MenuItem[] = [
                 icon: ShieldCheck,
             },
             {
+                title: 'Pole Manufacturers',
+                path: '/admin/settings/pole-manufacturers',
+                icon: Building2,
+                permissionId: RBAC_PERMISSIONS.ADMIN_RBAC,
+            },
+            {
                 title: 'SOD Import',
                 path: '/service-orders/import',
                 icon: Upload,

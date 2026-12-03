@@ -14,6 +14,7 @@ import {
 import { portalLinesToMatrix } from "@/lib/portal-material";
 import { compareMaterial } from '@/lib/portal-material-deviation';
 import type { PortalCompareLine } from './PortalCompareTable';
+import { isCompletePoleTag, type PoleManufacturer } from '@/lib/pole-tag';
 
 interface BridgeMaterialDetail {
     ITEM?: string;
@@ -34,6 +35,13 @@ export function useOrderAction(
     const [date, setDate] = useState<Date | undefined>(undefined);
     const [comment, setComment] = useState("");
     const [deviationReason, setDeviationReason] = useState("");
+    const [poleManufacturers, setPoleManufacturers] = useState<PoleManufacturer[]>([]);
+    useEffect(() => {
+        fetch('/api/service-orders/pole-manufacturers')
+            .then(res => res.ok ? res.json() : null)
+            .then(json => setPoleManufacturers(json?.data ?? []))
+            .catch(() => { /* the form says that no pole manufacturer is set up */ });
+    }, []);
     // The order's i-Shamp lines, to compare what is typed with what the portal holds
     const [portalLines, setPortalLines] = useState<PortalCompareLine[]>([]);
     useEffect(() => {
@@ -572,7 +580,9 @@ export function useOrderAction(
         if (!date) { toast.error("Please select a date"); return; }
         if (!selectedContractorId) { toast.error("Select the contractor who did the work"); return; }
         // A pole entered as used must carry its number (the SLT pole tag), like on the portal.
-        if (erectedPoles.some(p => !p.poleNumber.trim())) { toast.error("Enter the pole number of the erected pole"); return; }
+        const poleQty = (['PLC_5_6_CE', 'PLC_6_7_CE', 'PLC_8'] as const).reduce((sum, key) => sum + (Number(matrixValues[key]) || 0), 0);
+        if (erectedPoles.some(p => !p.poleNumber.trim()) || erectedPoles.length < poleQty) { toast.error("Enter the pole number of the erected pole"); return; }
+        if (erectedPoles.some(p => !isCompletePoleTag(p.poleNumber, poleManufacturers))) { toast.error("Each pole needs the pole manufacturer's prefix and a number"); return; }
         
         // Transform MaterialUsageRow[] to deduplicated material usage entries
         const rawUsage = formatMaterialUsage(extendedMaterialRows);
@@ -889,6 +899,7 @@ export function useOrderAction(
             deviationReason,
             setDeviationReason,
             portalLines,
+            poleManufacturers,
             enteredMaterial: formatMaterialUsage(extendedMaterialRows).map(m => ({
                 code: items.find(i => i.id === m.itemId)?.code ?? '', name: items.find(i => i.id === m.itemId)?.name ?? '',
                 quantity: Number(m.quantity), usageType: m.usageType

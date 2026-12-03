@@ -16,6 +16,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Contractor, InventoryItem, MaterialUsageRow, OrderActionData } from "@/types/service-order/order-action.types";
 import { OrderAssignmentSection } from "./OrderAssignmentSection";
 import PortalCompareTable, { type PortalCompareLine } from "./PortalCompareTable";
+import PoleTagInput from "./PoleTagInput";
+import type { PoleManufacturer } from "@/lib/pole-tag";
 import { MATERIAL_CATEGORY_ORDER } from "@/config/inventory-categories";
 import { toast } from "sonner";
 import { useQuery } from "@tanstack/react-query";
@@ -98,6 +100,7 @@ interface OrderSheetModeProps {
         handlePortalImport: () => void;
         handleMaterialSync?: () => void;
         portalLines?: PortalCompareLine[];
+        poleManufacturers?: PoleManufacturer[];
         setMatrixExisting?: (key: string, existing: boolean) => void;
         isMatrixExisting?: (key: string) => boolean;
         setRowExisting?: (index: number, existing: boolean) => void;
@@ -438,9 +441,21 @@ export function OrderSheetMode({
                                 isExisting={controls.isMatrixExisting}
                                 onToggleExisting={controls.setMatrixExisting}
                                 matrixValues={state.matrixValues ?? {}}
-                                poleNumber={state.matrixPoleNumber ?? ""}
+                                poleNumber={state.erectedPoles?.length && state.erectedPoles.every((p) => p.poleNumber) ? state.erectedPoles[0].poleNumber : ""}
+                                poleEntry={
+                                    <div className="space-y-1.5">
+                                        {(state.erectedPoles ?? []).map((pole, i) => (
+                                            <div key={i} className="flex items-center gap-1.5">
+                                                <span className="w-20 text-xs font-semibold text-slate-800 dark:text-slate-200">Pole {i + 1}</span>
+                                                <PoleTagInput value={pole.poleNumber} makers={controls.poleManufacturers ?? []}
+                                                    onChange={(tag) => controls.updateErectedPoleRow(i, 'poleNumber', tag)} />
+                                                {i > 0 && <button type="button" onClick={() => controls.removeErectedPoleRow(i)} aria-label="Remove this pole" className="rounded px-1.5 text-slate-600 hover:text-red-700">✕</button>}
+                                            </div>
+                                        ))}
+                                        <button type="button" onClick={controls.addErectedPoleRow} className="h-7 rounded border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">+ Pole</button>
+                                    </div>
+                                }
                                 onUpdateMatrixValue={(key: string, val: string) => controls.updateMatrixValue?.(key, val)}
-                                onUpdatePoleNumber={(val: string) => controls.updateMatrixPoleNumber?.(val)}
                                 onReset={controls.resetMatrix}
                                 materialSource={materialSource}
                                 dropWireDistance={orderData?.dropWireDistance}
@@ -494,12 +509,8 @@ export function OrderSheetMode({
                                                             </Select>
                                                         </div>
                                                         <div className="w-full sm:flex-1">
-                                                            <Input
-                                                                value={pole.poleNumber}
-                                                                onChange={(e) => controls.updateErectedPoleRow(pIdx, 'poleNumber', e.target.value.toUpperCase())}
-                                                                placeholder="Pole Serial"
-                                                                className="h-6 text-xs font-mono bg-white dark:bg-slate-950"
-                                                            />
+                                                            <PoleTagInput value={pole.poleNumber} makers={controls.poleManufacturers ?? []}
+                                                                onChange={(tag) => controls.updateErectedPoleRow(pIdx, 'poleNumber', tag)} />
                                                         </div>
                                                         <div className="flex items-center gap-2 pl-1 sm:pl-0">
                                                             <label className="flex items-center gap-1 cursor-pointer select-none">
