@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isWorkNotMaterial, nextMaterialCheck, parsePortalMaterialPage } from '@/lib/portal-material';
+import { isWorkNotMaterial, materialState, nextMaterialCheck, parsePortalMaterialPage } from '@/lib/portal-material';
 
 const row = (code: string, qty: string, extra = '') =>
     `<tr><td>${code}</td> <td>desc ${code}</td> <td><input type="number" id="othvalue" value="${qty}" ></td> <td><input type="checkbox" ${extra}></td> <td><input type="checkbox" ></td></tr>`;
@@ -30,5 +30,21 @@ test('the portal material never touches stock usage, and the API checks the OPMC
     const service = readFileSync('src/services/service-order/sod-portal-material.service.ts', 'utf8');
     assert.doesNotMatch(service, /sODMaterialUsage|inventoryStock|\.update\(\{\s*where: \{ code/);
     const route = readFileSync('src/app/api/service-orders/portal-materials/route.ts', 'utf8');
-    assert.equal(route.match(/await assertInScope\(/g)?.length, 2);
+    assert.equal(route.match(/await assertInScope\(/g)?.length, 3);
+});
+
+test('the page header status and the LOGS entries are read; the list icon follows the snapshot', () => {
+    const html = `${page}<div><label>STATUS</label><p>INSTALL_CLOSED</p><label>STATUS DATE</label><p>12/03/2026 02:51:22 PM</p></div>
+        <div id="log"><h5>LOG DETAILS</h5><p>12/02/2026 11:46:44 AM</p><span>user1</span><p>Connection status change to inprogress</p><footer>Copyright</footer></div>`;
+    const result = parsePortalMaterialPage(html, 'SOD123');
+    assert.equal(result?.status, 'INSTALL_CLOSED');
+    assert.equal(result?.statusDate, '12/03/2026 02:51:22 PM');
+    assert.deepEqual(result?.log, [{ at: '12/02/2026 11:46:44 AM', user: 'user1', message: 'Connection status change to inprogress' }]);
+    const read = { fetchedAt: new Date(), items: [{}] };
+    assert.equal(materialState(null), 'NOT_SYNCED');
+    assert.equal(materialState({ ...read, items: [] }), 'PROBLEM');
+    assert.equal(materialState(read), 'PARTIAL');
+    assert.equal(materialState({ ...read, readAsCompleted: true }), 'FINAL');
+    assert.equal(materialState({ ...read, changedAfterVerify: true }), 'CHANGED');
+    assert.equal(materialState({ ...read, verifiedAt: new Date() }), 'VERIFIED');
 });

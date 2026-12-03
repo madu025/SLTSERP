@@ -296,7 +296,14 @@ export class SODQueryService {
             }
         }
 
-        if (matFilter && matFilter !== 'ALL') {
+        // Portal material (read from the SLT portal): finished orders that still need a sync, a pass or a second look
+        if (matFilter === 'PM_NONE') {
+            andFilters.push({ OR: [{ portalMaterial: { is: null } }, { portalMaterial: { is: { fetchedAt: null } } }] });
+        } else if (matFilter === 'PM_UNVERIFIED') {
+            andFilters.push({ portalMaterial: { is: { fetchedAt: { not: null }, verifiedAt: null } } });
+        } else if (matFilter === 'PM_CHANGED') {
+            andFilters.push({ portalMaterial: { is: { changedAfterVerify: true } } });
+        } else if (matFilter && matFilter !== 'ALL') {
             const isMatPending = matFilter === 'PENDING';
             if (isMatPending) {
                 andFilters.push({ comments: { not: { contains: '[MATERIAL_COMPLETED]' } } });
@@ -429,6 +436,10 @@ export class SODQueryService {
                     portalMissingSince: true,
                     portalSearchStatus: true,
                     returnedAt: true,
+                    portalCompletedAt: true,
+                    portalMaterial: {
+                        select: { fetchedAt: true, items: true, lastError: true, readAsCompleted: true, verifiedAt: true, changedAfterVerify: true }
+                    },
                     directTeam: true,
                     returnReason: true,
                     createdAt: true,

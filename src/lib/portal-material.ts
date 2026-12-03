@@ -10,7 +10,36 @@ export interface PortalMaterialLine {
     reused: boolean;
 }
 
+export interface PortalLogEntry {
+    at: string;
+    user: string;
+    message: string;
+}
+
+/** Statuses from install close onwards: from here the material can be entered on the portal and read. */
+export const AFTER_INSTALL_STATUSES = ['INSTALL_CLOSED', 'PROV_CLOSED', 'COMPLETED'] as const;
+
+export type MaterialState = 'NOT_SYNCED' | 'PROBLEM' | 'PARTIAL' | 'FINAL' | 'CHANGED' | 'VERIFIED';
+
+/** What the list icon shows. */
+export function materialState(row: {
+    fetchedAt?: Date | string | null; items?: unknown; lastError?: string | null; readAsCompleted?: boolean;
+    verifiedAt?: Date | string | null; changedAfterVerify?: boolean;
+} | null | undefined): MaterialState {
+    if (!row) return 'NOT_SYNCED';
+    if (row.verifiedAt) return 'VERIFIED';
+    if (row.changedAfterVerify) return 'CHANGED';
+    if (row.lastError || (row.fetchedAt && (!Array.isArray(row.items) || row.items.length === 0))) return 'PROBLEM';
+    if (!row.fetchedAt) return 'NOT_SYNCED';
+    return row.readAsCompleted ? 'FINAL' : 'PARTIAL';
+}
+
 export interface PortalMaterialPage {
+    /** Status and status date as the page header shows them. */
+    status: string | null;
+    statusDate: string | null;
+    /** The LOGS tab. The portal does not record every status change there. */
+    log: PortalLogEntry[];
     items: PortalMaterialLine[];
     /** Drop wire fields of the page, as the portal holds them. */
     readings: Record<string, string>;
@@ -59,7 +88,24 @@ export function parsePortalMaterialPage(html: string, soNum: string): PortalMate
         const value = tag.match(/\bvalue="([^"]*)"/)?.[1]?.trim();
         if (id && value) readings[id] = value;
     }
-    return { items, readings };
+    const tokens = (part: string) => part.replace(/<script[\s\S]*?<\/script>/gi, '').split(/<[^>]+>/).map((t) => strip(t)).filter(Boolean);
+    const header = tokens(html);
+    const after = (label: string) => {
+        const i = header.indexOf(label);
+        return i >= 0 ? header[i + 1] ?? null : null;
+    };
+
+    const log: PortalLogEntry[] = [];
+    const logStart = html.indexOf('id="log"');
+    if (logStart >= 0) {
+        const parts = tokens(html.slice(logStart));
+        const isTime = (t: string) => /^\d{1,2}\/\d{1,2}\/\d{4} \d{1,2}:\d{2}(:\d{2})? ?[AP]M$/i.test(t);
+        const first = parts.findIndex(isTime);
+        for (let i = first; i >= 0 && i + 2 < parts.length && isTime(parts[i]); i += 3) {
+            log.push({ at: parts[i], user: parts[i + 1], message: parts[i + 2] });
+        }
+    }
+    return { status: after('STATUS'), statusDate: after('STATUS DATE'), log, items, readings };
 }
 
 export const sameMaterial = (a: PortalMaterialLine[], b: PortalMaterialLine[]): boolean => {

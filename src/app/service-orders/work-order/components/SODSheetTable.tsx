@@ -39,6 +39,8 @@ const fmtColomboTime = (value?: Date | string | null): string =>
         ? new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Colombo", hour: "2-digit", minute: "2-digit", hour12: true }).format(new Date(value))
         : "";
 
+import { PortalMaterialCell } from "./PortalMaterialCell";
+
 interface SODSheetTableProps {
     orders: ServiceOrder[];
     filterType: "pending" | "install_closed" | "completed" | "return" | "disappeared";
@@ -1110,6 +1112,7 @@ Received ${fmtColomboDate(order.receivedDate)}` : ""}`
                                         >
                                             {order.soNum}
                                         </button>
+                                        <PortalMaterialCell order={order} onOpen={() => onOpenModal(order, "detail")} />
                                         {/* Badges/dates live on the second line so the OFFLINE tag can never squeeze the SO number out of view */}
                                         <div className={`flex items-center gap-1.5 font-sans min-w-0 ${oneLine ? "shrink-0" : "flex-wrap"}`}>
                                             {(order.isOfflineWorkOrder || order.completionMode?.toUpperCase() === 'OFFLINE' || order.status?.toUpperCase() === 'OFFLINE' || String(order.completionMode).toUpperCase().includes('OFFLINE')) && (

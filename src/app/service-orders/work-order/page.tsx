@@ -1,5 +1,6 @@
 "use client";
 
+import { passPortalMaterial } from "./components/PortalMaterialCell";
 import React, { useState, useEffect, Suspense } from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
@@ -590,8 +591,25 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
                                          <SelectItem value="ALL" className="text-xs">All Material</SelectItem>
                                          <SelectItem value="PENDING" className="text-xs text-amber-500">Mat Pending</SelectItem>
                                          <SelectItem value="COMPLETED" className="text-xs text-emerald-500">Mat Done</SelectItem>
+                                         <SelectItem value="PM_NONE" className="text-xs">Portal: not synced</SelectItem>
+                                         <SelectItem value="PM_UNVERIFIED" className="text-xs">Portal: not passed</SelectItem>
+                                         <SelectItem value="PM_CHANGED" className="text-xs">Portal: changed</SelectItem>
                                      </SelectContent>
                                  </Select>
+
+                                 {matFilter === 'PM_UNVERIFIED' && selectedIds.size > 0 && (
+                                     <Button size="sm" className="h-7 px-2.5 text-xs font-semibold" onClick={async () => {
+                                         try {
+                                             const { updated } = await passPortalMaterial([...selectedIds], true);
+                                             toast.success(`Material passed for ${updated} order(s)`);
+                                             queryClient.invalidateQueries({ queryKey: ['service-orders'] });
+                                         } catch (err) {
+                                             toast.error(err instanceof Error ? err.message : 'Could not pass the material');
+                                         }
+                                     }}>
+                                         Pass material ({selectedIds.size})
+                                     </Button>
+                                 )}
 
                                  {/* Offline orders are a mark on an order (completed outside the portal), so they are a filter on every list, not a page of their own */}
                                  <Button variant={offlineOnly ? 'default' : 'outline'} size="sm" className="h-7 px-2.5 text-xs font-semibold" aria-pressed={offlineOnly} title="Show only orders marked Offline" onClick={() => { setOfflineOnly(v => !v); setCurrentPage(1); }}>

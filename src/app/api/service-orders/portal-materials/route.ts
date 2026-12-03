@@ -25,6 +25,16 @@ export const GET = apiHandler(async (request, params) => {
     return { success: true, data: await SODPortalMaterialService.getForOrder(orderId) };
 }, { permissions: [RBAC_PERMISSIONS.SOD_READ], rawResponse: true });
 
+const VerifySchema = z.object({ orderIds: z.array(databaseUuidSchema).min(1).max(200), verified: z.boolean() });
+
+/** Manual pass of the material lists. */
+export const PATCH = apiHandler(async (_request, params, body) => {
+    const { orderIds, verified } = VerifySchema.parse(body);
+    for (const orderId of orderIds) await assertInScope(params._userId, orderId);
+    if (!params._userId) throw AppError.unauthorized('Authentication required');
+    return { success: true, data: await SODPortalMaterialService.setVerified(orderIds, verified, params._userId) };
+}, { permissions: [RBAC_PERMISSIONS.SOD_WRITE], rawResponse: true, audit: { action: 'VERIFY_PORTAL_MATERIAL', entity: 'ServiceOrder' } });
+
 export const POST = apiHandler(async (_request, params, body) => {
     const { orderId } = OrderSchema.parse(body);
     await assertInScope(params._userId, orderId);

@@ -3,29 +3,31 @@ import { AppError } from '@/lib/error';
 import { safe } from '@/utils/safe-await.util';
 import { Prisma, ServiceOrderStatus } from '@prisma/client';
 import {
-    FIRST_CHECK_AFTER_MS, PORTAL_TO_ERP_ITEM, isWorkNotMaterial, nextMaterialCheck, parsePortalMaterialPage, sameMaterial,
-    type PortalMaterialLine,
+    AFTER_INSTALL_STATUSES, FIRST_CHECK_AFTER_MS, PORTAL_TO_ERP_ITEM, isWorkNotMaterial, nextMaterialCheck, parsePortalMaterialPage, sameMaterial,
+    type PortalLogEntry, type PortalMaterialLine,
 } from '@/lib/portal-material';
 
 /** Orders closed longer ago than this are only read with the button. */
 const LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
 /** One page takes 15-36 s; a pass stops here and the rest wait for the next one. */
 const PASS_BUDGET_MS = 5 * 60 * 1000;
-const STATUSES: ServiceOrderStatus[] = ['INSTALL_CLOSED', 'COMPLETED'];
+const STATUSES: ServiceOrderStatus[] = [...AFTER_INSTALL_STATUSES];
+/** The ERP keeps INSTALL_CLOSED after the portal completes an order; portalCompletedAt records that. */
+const isCompleted = (o: { sltsStatus: string | null; portalCompletedAt: Date | null }) => o.sltsStatus === 'COMPLETED' || !!o.portalCompletedAt;
 
 export class SODPortalMaterialService {
     /** Reads the order's details page once and stores what it shows. */
     static async syncOrder(serviceOrderId: string, cookie?: string): Promise<{ items: number }> {
         const order = await prisma.serviceOrder.findUnique({
             where: { id: serviceOrderId },
-            select: { id: true, soNum: true, sltsStatus: true, portalMaterial: true },
+            select: { id: true, soNum: true, sltsStatus: true, portalCompletedAt: true, portalMaterial: true },
         });
         if (!order) throw AppError.notFound('Service order not found');
 
         const previous = order.portalMaterial;
         const checks = (previous?.checks ?? 0) + 1;
         const now = new Date();
-        const completed = order.sltsStatus === 'COMPLETED';
+        const completed = isCompleted(order);
 
         const [error, page] = await safe(this.readPage(order.soNum, order.sltsStatus ?? '', cookie));
         if (error || !page) {
@@ -40,7 +42,13 @@ export class SODPortalMaterialService {
 
         const before = (previous?.fetchedAt ? previous.items : []) as unknown as PortalMaterialLine[];
         const unchanged = !!previous?.fetchedAt && sameMaterial(before, page.items);
+        const changed = !!previous?.verifiedAt && !unchanged;
         const data = {
+            // A passed list that changes on the portal loses its tick
+            ...(changed ? { verifiedAt: null, verifiedById: null, changedAfterVerify: true } : {}),
+            portalStatus: page.status,
+            portalStatusDate: page.statusDate,
+            portalLog: page.log as unknown as Prisma.InputJsonValue,
             items: page.items as unknown as Prisma.InputJsonValue,
             readings: page.readings,
             fetchedAt: now,
@@ -72,23 +80,30 @@ export class SODPortalMaterialService {
     /** One background pass: orders whose next read is due, then orders closed 6+ hours ago that were never read. */
     static async runDue(now: Date = new Date()): Promise<{ read: number; failed: number }> {
         const startedAt = Date.now();
+        const since = new Date(now.getTime() - LOOKBACK_MS);
+        const completedLately: Prisma.ServiceOrderWhereInput = {
+            OR: [{ portalCompletedAt: { gte: since } }, { sltsStatus: 'COMPLETED', statusDate: { gte: since } }],
+        };
+        const afterInstall: Prisma.ServiceOrderWhereInput = { OR: [{ sltsStatus: { in: STATUSES } }, { portalCompletedAt: { not: null } }] };
         const due = await prisma.serviceOrder.findMany({
             where: {
-                sltsStatus: { in: STATUSES },
                 OR: [
-                    { portalMaterial: { is: { nextCheckAt: { lte: now } } } },
-                    // Completed since the last read with nothing found: one more look
-                    { sltsStatus: 'COMPLETED', portalMaterial: { is: { readAsCompleted: false, nextCheckAt: null } }, statusDate: { gte: new Date(now.getTime() - LOOKBACK_MS) } },
+                    { AND: [afterInstall, { portalMaterial: { is: { nextCheckAt: { lte: now } } } }] },
+                    // Completed since the last good read: one final read
+                    { AND: [completedLately, { portalMaterial: { is: { readAsCompleted: false, lastError: null } } }] },
                 ],
             },
             select: { id: true },
             take: 40,
         });
+        // Never read: completed orders at once (their material is final), others 6 hours after install close
         const fresh = await prisma.serviceOrder.findMany({
             where: {
-                sltsStatus: { in: STATUSES },
                 portalMaterial: { is: null },
-                statusDate: { gte: new Date(now.getTime() - LOOKBACK_MS), lte: new Date(now.getTime() - FIRST_CHECK_AFTER_MS) },
+                OR: [
+                    completedLately,
+                    { sltsStatus: { in: STATUSES }, statusDate: { gte: since, lte: new Date(now.getTime() - FIRST_CHECK_AFTER_MS) } },
+                ],
             },
             select: { id: true },
             orderBy: { statusDate: 'desc' },
@@ -111,6 +126,22 @@ export class SODPortalMaterialService {
         return { read, failed };
     }
 
+    /** A person passes (or un-passes) the lists they have checked. Only orders with material read can be passed. */
+    static async setVerified(orderIds: string[], verified: boolean, userId: string): Promise<{ updated: number }> {
+        const rows = await prisma.sodPortalMaterial.findMany({
+            where: { serviceOrderId: { in: orderIds }, fetchedAt: { not: null } },
+            select: { serviceOrderId: true, items: true },
+        });
+        const ids = rows.filter((r) => !verified || (Array.isArray(r.items) && r.items.length > 0)).map((r) => r.serviceOrderId);
+        const result = await prisma.sodPortalMaterial.updateMany({
+            where: { serviceOrderId: { in: ids } },
+            data: verified
+                ? { verifiedAt: new Date(), verifiedById: userId, changedAfterVerify: false }
+                : { verifiedAt: null, verifiedById: null },
+        });
+        return { updated: result.count };
+    }
+
     /** The stored snapshot with the ERP item beside each portal line. */
     static async getForOrder(serviceOrderId: string) {
         const row = await prisma.sodPortalMaterial.findUnique({ where: { serviceOrderId } });
@@ -122,6 +153,14 @@ export class SODPortalMaterialService {
             fetchedAt: row.fetchedAt,
             nextCheckAt: row.nextCheckAt,
             lastError: row.lastError,
+            portalStatus: row.portalStatus,
+            portalStatusDate: row.portalStatusDate,
+            log: (row.portalLog ?? []) as unknown as PortalLogEntry[],
+            verifiedAt: row.verifiedAt,
+            verifiedBy: row.verifiedById
+                ? (await prisma.user.findUnique({ where: { id: row.verifiedById }, select: { name: true } }))?.name ?? null
+                : null,
+            changedAfterVerify: row.changedAfterVerify,
             readings: row.readings as Record<string, string>,
             items: items.map((l) => ({
                 ...l,

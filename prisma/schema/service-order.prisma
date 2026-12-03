@@ -488,6 +488,12 @@ model SodPortalMaterial {
   checks          Int          @default(0)
   readAsCompleted Boolean      @default(false)
   lastError       String?
+  portalStatus       String?
+  portalStatusDate   String?
+  portalLog          Json      @default("[]")
+  verifiedAt         DateTime?
+  verifiedById       String?   @db.Uuid
+  changedAfterVerify Boolean   @default(false)
   serviceOrder    ServiceOrder @relation(fields: [serviceOrderId], references: [id], onDelete: Cascade)
 
   @@index([nextCheckAt])

@@ -10,6 +10,12 @@ interface PortalMaterials {
     nextCheckAt: string | null;
     lastError: string | null;
     readings: Record<string, string>;
+    portalStatus: string | null;
+    portalStatusDate: string | null;
+    log: Array<{ at: string; user: string; message: string }>;
+    verifiedAt: string | null;
+    verifiedBy: string | null;
+    changedAfterVerify: boolean;
     items: Array<{
         code: string; description: string; quantity: number; existing: boolean; reused: boolean; isWork: boolean;
         erp: { code: string; name: string; unit: string | null } | null;
@@ -63,6 +69,9 @@ export default function PortalMaterialsPanel({ orderId }: { orderId: string }) {
                     {syncing ? 'Reading the portal (up to a minute)...' : 'Material sync'}
                 </Button>
             </div>
+            {data?.portalStatus && <p className="text-xs text-slate-700">Portal status: <b>{data.portalStatus}</b> {data.portalStatusDate}</p>}
+            {data?.verifiedAt && <p className="text-xs font-semibold text-blue-800">Passed by {data.verifiedBy ?? 'a user'} on {when(data.verifiedAt)}</p>}
+            {data?.changedAfterVerify && <p className="text-xs font-semibold text-red-700">The portal list changed after it was passed. Check it again.</p>}
             {data?.lastError && <p className="text-xs font-semibold text-red-700">Last read failed: {data.lastError}</p>}
 
             {loading ? <p className="text-xs text-slate-600">Loading...</p> : !data?.fetchedAt ? (
@@ -91,6 +100,14 @@ export default function PortalMaterialsPanel({ orderId }: { orderId: string }) {
 
             {work.length > 0 && (
                 <p className="text-xs text-slate-700">Work entries: {work.map((w) => `${w.description || w.code} x ${w.quantity}`).join(', ')}</p>
+            )}
+            {data && data.log?.length > 0 && (
+                <div>
+                    <h4 className="text-xs font-bold text-slate-900 mb-1">Portal log</h4>
+                    <ul className="text-xs text-slate-700 space-y-0.5">
+                        {data.log.map((entry, i) => <li key={i}><span className="font-mono">{entry.at}</span> · {entry.user} · {entry.message}</li>)}
+                    </ul>
+                </div>
             )}
             {data && Object.keys(data.readings).length > 0 && (
                 <p className="text-xs text-slate-700">Drop wire fields: {Object.entries(data.readings).map(([k, v]) => `${k} = ${v}`).join(', ')}</p>
