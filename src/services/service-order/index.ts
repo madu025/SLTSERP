@@ -202,6 +202,13 @@ export class ServiceOrderService {
             updateData.materialSource = (configuredSource && ALLOWED_MATERIAL_SOURCES.includes(configuredSource)) ? configuredSource : 'SLT';
         }
 
+        // 4.9 A person's material that differs from i-Shamp needs a reason (orders install-closed from December 2026)
+        const materialByPerson = Array.isArray(data.materialUsage) && !!userId && isValidUuid(userId) && data.sltsStatus !== 'RETURN' && data.sltsStatus !== 'DISAPPEARED';
+        if (materialByPerson) {
+            const { SODPortalDeviationService } = await import('./sod-portal-deviation.service');
+            await SODPortalDeviationService.assertReason(id, data.materialUsage!, data.materialDeviationReason);
+        }
+
         // 5. TRANSACTIONAL DATABASE UPDATE
         const finalOrder = await prisma.$transaction(async (tx: TransactionClient) => {
             // IF COMMENT IS UPDATED, CREATE A HISTORY RECORD
@@ -414,6 +421,13 @@ export class ServiceOrderService {
             // the approval path already allows 60 s for the same work.
             timeout: 60_000, maxWait: 10_000
         });
+
+        // History of what was saved, by whom. A failure here must not undo the save that already happened.
+        if (materialByPerson) {
+            const { SODPortalDeviationService } = await import('./sod-portal-deviation.service');
+            await SODPortalDeviationService.recordErpSave(id, userId!, data.materialDeviationReason)
+                .catch((err) => console.error('[SOD] Material history could not be recorded for', id, err));
+        }
 
         // 6. Audit Logging
         if (userId) {

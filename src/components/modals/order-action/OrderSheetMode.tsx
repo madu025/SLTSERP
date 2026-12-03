@@ -97,6 +97,8 @@ interface OrderSheetModeProps {
         handlePortalImport: () => void;
         handleMaterialSync?: () => void;
         materialSyncing?: boolean;
+        deviationReason?: string;
+        setDeviationReason?: (value: string) => void;
         applyPreset: (presetName: string) => void;
         setMaterialViewMode?: (mode: 'MATRIX' | 'TABLE') => void;
         updateMatrixValue?: (key: string, value: string) => void;
@@ -419,6 +421,11 @@ export function OrderSheetMode({
                     </div>
                 }>
                     <div className="space-y-2">
+                        <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200">
+                            Reason for difference from i-Shamp (required only when your quantities differ)
+                            <input type="text" maxLength={500} value={controls.deviationReason ?? ""} onChange={(e) => controls.setDeviationReason?.(e.target.value)}
+                                className="mt-1 h-8 w-full rounded border border-slate-300 bg-white px-2 text-sm font-normal text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" />
+                        </label>
                         {matrixMode ? (
                             <SODMaterialMatrixGrid
                                 matrixValues={state.matrixValues ?? {}}

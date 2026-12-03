@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { RefreshCw } from 'lucide-react';
 import { RBAC_PERMISSIONS } from '@/config/rbac-permissions';
 import { toErrorText } from '@/lib/error-text';
+import PortalDeviation from './PortalDeviation';
 
 interface Line { type: string; label: string; reportedQty: number; manualQty: number; wastageQty: number; difference: number }
 interface Order { id: string; soNum: string; status: string; rtom: string | null; contractor: string | null; lines: Line[] }
@@ -127,6 +128,7 @@ export default function MaterialDeviationPage() {
                                 </>
                             )}
                         </div>
+                        <div className="p-4"><PortalDeviation /></div>
                     </main>
                 </div>
             </div>

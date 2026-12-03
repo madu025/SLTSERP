@@ -45,6 +45,7 @@ export const serviceOrderPatchSchema = z.object({
         comment: z.string().optional(),
         serialNumber: z.string().optional()
     })).optional(),
+    materialDeviationReason: z.string().max(500).optional(),
     collectedCpes: z.array(z.object({
         deviceType: z.string(),
         serialNumber: z.string().default(''),

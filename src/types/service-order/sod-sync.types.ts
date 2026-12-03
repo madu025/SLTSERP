@@ -34,6 +34,7 @@ export interface CollectedCpeInput {
 }
 
 export interface ServiceOrderUpdateData {
+    materialDeviationReason?: string;
     sltsStatus?: string;
     status?: string;
     statusDate?: string | Date | null;

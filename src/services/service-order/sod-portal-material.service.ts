@@ -2,13 +2,12 @@ import { prisma } from '@/lib/prisma';
 import { AppError } from '@/lib/error';
 import { safe } from '@/utils/safe-await.util';
 import { Prisma, ServiceOrderStatus } from '@prisma/client';
+import { PORTAL_MATERIAL_FROM } from '@/lib/portal-material-deviation';
 import {
     AFTER_INSTALL_STATUSES, FIRST_CHECK_AFTER_MS, PORTAL_TO_ERP_ITEM, isWorkNotMaterial, nextMaterialCheck, parsePortalMaterialPage, sameMaterial,
     type PortalLogEntry, type PortalMaterialLine,
 } from '@/lib/portal-material';
 
-/** Orders closed longer ago than this are only read with the button. */
-const LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
 /** One page takes 15-36 s; a pass stops here and the rest wait for the next one. */
 const PASS_BUDGET_MS = 5 * 60 * 1000;
 const STATUSES: ServiceOrderStatus[] = [...AFTER_INSTALL_STATUSES];
@@ -58,6 +57,8 @@ export class SODPortalMaterialService {
             nextCheckAt: nextMaterialCheck({ now, checks, unchanged, hasMaterial: page.items.length > 0, completed }),
         };
         await prisma.sodPortalMaterial.upsert({ where: { serviceOrderId }, create: { serviceOrderId, ...data }, update: data });
+        // The list before is never lost: every change adds a version
+        if (!unchanged) await prisma.sodPortalMaterialVersion.create({ data: { serviceOrderId, items: data.items, readAt: now } });
         return { items: page.items.length };
     }
 
@@ -80,17 +81,18 @@ export class SODPortalMaterialService {
     /** One background pass: orders whose next read is due, then orders closed 6+ hours ago that were never read. */
     static async runDue(now: Date = new Date()): Promise<{ read: number; failed: number }> {
         const startedAt = Date.now();
-        const since = new Date(now.getTime() - LOOKBACK_MS);
-        const completedLately: Prisma.ServiceOrderWhereInput = {
-            OR: [{ portalCompletedAt: { gte: since } }, { sltsStatus: 'COMPLETED', statusDate: { gte: since } }],
+        const eligible: Prisma.ServiceOrderWhereInput = {
+            OR: [{ completedDate: { gte: PORTAL_MATERIAL_FROM } }, { completedDate: null, statusDate: { gte: PORTAL_MATERIAL_FROM } }],
         };
+        const completed: Prisma.ServiceOrderWhereInput = { OR: [{ portalCompletedAt: { not: null } }, { sltsStatus: 'COMPLETED' }] };
         const afterInstall: Prisma.ServiceOrderWhereInput = { OR: [{ sltsStatus: { in: STATUSES } }, { portalCompletedAt: { not: null } }] };
         const due = await prisma.serviceOrder.findMany({
             where: {
+                AND: [eligible, afterInstall],
                 OR: [
-                    { AND: [afterInstall, { portalMaterial: { is: { nextCheckAt: { lte: now } } } }] },
+                    { portalMaterial: { is: { nextCheckAt: { lte: now } } } },
                     // Completed since the last good read: one final read
-                    { AND: [completedLately, { portalMaterial: { is: { readAsCompleted: false, lastError: null } } }] },
+                    { AND: [completed, { portalMaterial: { is: { readAsCompleted: false, lastError: null } } }] },
                 ],
             },
             select: { id: true },
@@ -99,11 +101,9 @@ export class SODPortalMaterialService {
         // Never read: completed orders at once (their material is final), others 6 hours after install close
         const fresh = await prisma.serviceOrder.findMany({
             where: {
+                AND: [eligible, afterInstall],
                 portalMaterial: { is: null },
-                OR: [
-                    completedLately,
-                    { sltsStatus: { in: STATUSES }, statusDate: { gte: since, lte: new Date(now.getTime() - FIRST_CHECK_AFTER_MS) } },
-                ],
+                OR: [completed, { statusDate: { lte: new Date(now.getTime() - FIRST_CHECK_AFTER_MS) } }],
             },
             select: { id: true },
             orderBy: { statusDate: 'desc' },

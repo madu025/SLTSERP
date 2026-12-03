@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, CircleDashed, Clock, PackageCheck, PackageX, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { AFTER_INSTALL_STATUSES, materialState, type MaterialState } from "@/lib/portal-material";
+import { isPortalMaterialEligible } from "@/lib/portal-material-deviation";
 
 const API = "/api/service-orders/portal-materials";
 
@@ -27,7 +28,7 @@ const LOOK: Record<MaterialState, { icon: typeof Clock; colour: string; text: st
 };
 
 interface Props {
-    order: { id: string; sltsStatus?: string | null; portalCompletedAt?: string | Date | null; portalMaterial?: Parameters<typeof materialState>[0] };
+    order: { id: string; completedDate?: string | Date | null; statusDate?: string | Date | null; sltsStatus?: string | null; portalCompletedAt?: string | Date | null; portalMaterial?: Parameters<typeof materialState>[0] };
     onOpen: () => void;
 }
 
@@ -36,7 +37,7 @@ export function PortalMaterialCell({ order, onOpen }: Props) {
     const queryClient = useQueryClient();
     const [busy, setBusy] = useState(false);
     const afterInstall = (AFTER_INSTALL_STATUSES as readonly string[]).includes(order.sltsStatus ?? "") || !!order.portalCompletedAt;
-    if (!afterInstall) return null;
+    if (!afterInstall || !isPortalMaterialEligible(order)) return null;
 
     const state = materialState(order.portalMaterial);
     const { icon: Icon, colour, text } = LOOK[state];

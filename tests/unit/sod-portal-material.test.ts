@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { isWorkNotMaterial, materialState, nextMaterialCheck, parsePortalMaterialPage, portalLinesToMatrix } from '@/lib/portal-material';
 import { SOD_STANDARD_MATRIX_CONFIG } from '@/config/sod-matrix-config';
+import { compareMaterial, isPortalMaterialEligible } from '@/lib/portal-material-deviation';
 
 const row = (code: string, qty: string, extra = '') =>
     `<tr><td>${code}</td> <td>desc ${code}</td> <td><input type="number" id="othvalue" value="${qty}" ></td> <td><input type="checkbox" ${extra}></td> <td><input type="checkbox" ></td></tr>`;
@@ -64,4 +65,19 @@ test('the completion form gets F1 and the listed items from the portal; G1 and w
     ], SOD_STANDARD_MATRIX_CONFIG);
     assert.deepEqual(values, { F1: 93, DW_RT: 8, IN_W_SINGLE_PAIR: 5 });
     assert.deepEqual(manual, ['OSPACC005 x 4']);
+});
+
+test('i-Shamp against ERP: only portal items are compared, F1 not G1 or wastage; eligibility starts 1 December 2026', () => {
+    const portal = [{ code: 'FTTH-DW', quantity: 93 }, { code: 'DW-RT', quantity: 8 }, { code: 'FT-DP-VP-ID', quantity: 1 }];
+    const erp = [
+        { code: 'OSP-HC-CBL-DW', quantity: 110, usageType: 'USED_F1' }, { code: 'OSP-HC-CBL-DW', quantity: 20, usageType: 'USED_G1' },
+        { code: 'OSP-HC-CBL-DW', quantity: 5, usageType: 'WASTAGE' }, { code: 'OSP-NC-ACC-DWRETNER', quantity: 8, usageType: 'USED' },
+        { code: 'HDB-HDW-CTIE-4', quantity: 3, usageType: 'USED' },
+    ];
+    const result = compareMaterial(portal, erp);
+    assert.deepEqual(result.differences, [{ code: 'OSP-HC-CBL-DW', portalQty: 93, erpQty: 110, difference: 17 }]);
+    assert.equal(result.g1, 20);
+    assert.equal(result.wastage, 5);
+    assert.equal(isPortalMaterialEligible({ completedDate: '2026-11-30T18:00:00Z' }), false);
+    assert.equal(isPortalMaterialEligible({ completedDate: '2026-11-30T18:30:00Z' }), true);
 });

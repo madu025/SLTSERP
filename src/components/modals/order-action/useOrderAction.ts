@@ -31,6 +31,7 @@ export function useOrderAction(
 ) {
     const [date, setDate] = useState<Date | undefined>(undefined);
     const [comment, setComment] = useState("");
+    const [deviationReason, setDeviationReason] = useState("");
     const [reason, setReason] = useState("");
     const [customReason, setCustomReason] = useState("");
     const [ontType, setOntType] = useState<'NEW' | 'EXISTING'>('NEW');
@@ -78,6 +79,7 @@ export function useOrderAction(
         if (!orderData || orderData.id === prevOrderId) return;
 
         setPrevOrderId(orderData.id);
+        setDeviationReason("");
         
         // Basic fields
         setDate(orderData.completedDate ? new Date(orderData.completedDate) : undefined);
@@ -552,6 +554,7 @@ export function useOrderAction(
         onConfirm({
             date: date.toISOString(),
             comment,
+            materialDeviationReason: deviationReason.trim() || undefined,
             materialStatus,
             ontSerialNumber,
             ontType,
@@ -811,6 +814,8 @@ export function useOrderAction(
             handlePortalImport,
             handleMaterialSync,
             materialSyncing,
+            deviationReason,
+            setDeviationReason,
             applyPreset,
             setMaterialViewMode,
             updateMatrixValue,

@@ -498,3 +498,25 @@ model SodPortalMaterial {
 
   @@index([nextCheckAt])
 }
+
+/// What i-Shamp showed each time it changed; rows are only added
+model SodPortalMaterialVersion {
+  id             String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  serviceOrderId String   @db.Uuid
+  readAt         DateTime @default(now())
+  items          Json
+
+  @@index([serviceOrderId])
+}
+
+/// What a person saved in the ERP, and the reason when it differed from i-Shamp; rows are only added
+model SodErpMaterialVersion {
+  id             String   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  serviceOrderId String   @db.Uuid
+  savedAt        DateTime @default(now())
+  savedById      String?  @db.Uuid
+  reason         String?
+  items          Json
+
+  @@index([serviceOrderId])
+}

@@ -77,6 +77,7 @@ export interface InventoryItem {
 }
 
 export interface OrderCompletionData {
+    materialDeviationReason?: string;
     id?: string;
     date?: string;
     completedDate?: string;  // ISO date string for completedDate field
