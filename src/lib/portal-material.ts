@@ -112,7 +112,10 @@ export function parsePortalMaterialPage(html: string, soNum: string): PortalMate
             log.push({ at: parts[i], user: parts[i + 1], message: parts[i + 2] });
         }
     }
-    return { status: after('STATUS'), statusDate: after('STATUS DATE'), log, items, readings };
+    // Only a real date counts: when the header holds no date text, the next token is the next label ("ORDER TYPE")
+    const dateBlock = html.split(/>\s*STATUS DATE\s*</i)[1]?.split(/<label/i)[0].slice(0, 400);
+    const statusDate = dateBlock?.match(/\d{1,4}[/-]\d{1,2}[/-]\d{1,4}( \d{1,2}:\d{2}(:\d{2})?( ?[AP]M)?)?/i)?.[0] ?? null;
+    return { status: after('STATUS'), statusDate, log, items, readings };
 }
 
 /**

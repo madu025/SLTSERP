@@ -69,7 +69,7 @@ export default function PortalMaterialsPanel({ orderId }: { orderId: string }) {
                     {syncing ? 'Reading the portal (up to a minute)...' : 'Material sync'}
                 </Button>
             </div>
-            {data?.portalStatus && <p className="text-xs text-slate-700">Portal status: <b>{data.portalStatus}</b> {data.portalStatusDate}</p>}
+            {data?.portalStatus && <p className="text-xs text-slate-700">Portal status: <b>{data.portalStatus}</b> {/^\d/.test(data.portalStatusDate ?? "") ? data.portalStatusDate : null}</p>}
             {data?.verifiedAt && <p className="text-xs font-semibold text-blue-800">Passed by {data.verifiedBy ?? 'a user'} on {when(data.verifiedAt)}</p>}
             {data?.changedAfterVerify && <p className="text-xs font-semibold text-red-700">The portal list changed after it was passed. Check it again.</p>}
             {data?.lastError && <p className="text-xs font-semibold text-red-700">Last read failed: {data.lastError}</p>}

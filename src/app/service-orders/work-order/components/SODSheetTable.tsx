@@ -600,7 +600,7 @@ export function SODSheetTable(props: SODSheetTableProps) {
                         <th className="w-[36px] px-1 py-1.5 border-r border-border/20 text-center md:sticky md:left-0 bg-muted/90 z-50">
                             <Checkbox checked={isAllSelected} onCheckedChange={() => toggleAll()} className="border-slate-400 dark:border-slate-500 data-[state=checked]:border-primary data-[state=checked]:bg-primary" />
                         </th>
-                        <th className="w-[150px] min-w-[150px] px-2 py-1.5 border-r border-border/20 md:sticky md:left-[36px] bg-muted/90 z-50">
+                        <th className={`${filterType === "install_closed" || filterType === "completed" ? "w-[225px] min-w-[225px]" : "w-[150px] min-w-[150px]"} px-2 py-1.5 border-r border-border/20 md:sticky md:left-[36px] bg-muted/90 z-50`}>
                             <div className="flex flex-col gap-1">
                                 <div className="flex items-center justify-between cursor-pointer hover:text-foreground transition-colors" onClick={() => onSort("soNum")}>
                                     <span>SO Number</span>

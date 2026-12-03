@@ -586,7 +586,7 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
 
                                  {/* Material Filter */}
                                  <Select value={matFilter} onValueChange={(v) => { setMatFilter(v); setCurrentPage(1); }}>
-                                     <SelectTrigger className="h-7 w-[115px] border-border/40 bg-card text-xs font-semibold"><SelectValue placeholder="Material" /></SelectTrigger>
+                                     <SelectTrigger className="h-7 w-[165px] border-border/40 bg-card text-xs font-semibold"><SelectValue placeholder="Material" /></SelectTrigger>
                                      <SelectContent>
                                          <SelectItem value="ALL" className="text-xs">All Material</SelectItem>
                                          <SelectItem value="PENDING" className="text-xs text-amber-500">Mat Pending</SelectItem>

@@ -35,6 +35,12 @@ test('the portal material never touches stock usage, and the API checks the OPMC
     assert.equal(route.match(/await assertInScope\(/g)?.length, 3);
 });
 
+test('a status date comes from an input value too, and a following label is never taken as the date', () => {
+    const header = (value: string) => parsePortalMaterialPage(`${page}<label>STATUS DATE</label>${value}<label>ORDER TYPE</label><p>CREATE</p>`, 'SOD123');
+    assert.equal(header('<input value="12/03/2026 02:51:22 PM">')?.statusDate, '12/03/2026 02:51:22 PM');
+    assert.equal(header('<p></p>')?.statusDate, null);
+});
+
 test('the page header status and the LOGS entries are read; the list icon follows the snapshot', () => {
     const html = `${page}<div><label>STATUS</label><p>INSTALL_CLOSED</p><label>STATUS DATE</label><p>12/03/2026 02:51:22 PM</p></div>
         <div id="log"><h5>LOG DETAILS</h5><p>12/02/2026 11:46:44 AM</p><span>user1</span><p>Connection status change to inprogress</p><footer>Copyright</footer></div>`;
