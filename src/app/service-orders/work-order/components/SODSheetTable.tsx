@@ -3,7 +3,7 @@
 import React, { useState, useMemo, useSyncExternalStore } from "react";
 import { ServiceOrder } from "@/types/service-order";
 import { Contractor } from "@/types/service-order/order-action.types";
-import { Info, MessageSquare, CheckCircle2, Loader2, Check, Calendar, ChevronDown, CloudOff, Replace, WifiOff, Zap } from "lucide-react";
+import { Info, MessageSquare, CheckCircle2, Loader2, Check, Calendar, ChevronDown, CloudOff, Replace, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -1132,14 +1132,6 @@ Received ${fmtColomboDate(order.receivedDate)}` : ""}`
                                                     title="Entered by hand, not received from the SLT portal"
                                                 >
                                                     MANUAL
-                                                </span>
-                                            )}
-                                            {order.hasBridgeLog && (
-                                                <span 
-                                                    className="p-1 rounded-full bg-indigo-600/10 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400 border border-indigo-500/30 shadow-xs shrink-0 inline-flex items-center justify-center cursor-help" 
-                                                    title="Synced via SLTS Bridge Chrome Extension Log"
-                                                >
-                                                    <Zap className="w-2.5 h-2.5 text-indigo-500 animate-pulse" />
                                                 </span>
                                             )}
                                             {order.replacedBy && (

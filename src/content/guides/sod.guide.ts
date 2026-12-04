@@ -127,12 +127,10 @@ export const SOD_GUIDE: ModuleGuide = {
             ],
             tips: [
                 'Open orders the portal no longer returns keep their status and get a cloud-off icon on Pending SOD (they count in the "Not on portal list" card, and the Not on portal list button shows only them). Check such an order in i-Shamp; if it is gone, set its status to Disappeared. The Disappeared SODs page lists orders whose status is DISAPPEARED. When SLT gives the same connection (same voice number and customer) a new SO number, the new order takes over the team, appointment and notes of the old one, and the old number is set to Disappeared with the reason "Replaced by <new number>"; both lists show a mark with the other number.',
-                'An order that arrived through the SLT Bridge browser extension shows a small marker with the tooltip "Synced via SLTS Bridge Chrome Extension Log".',
             ],
             anchors: [
                 { file: LIST_PAGE, text: 'Update from Portal' },
                 { file: 'src/app/service-orders/work-order/hooks/useSODOperations.ts', text: 'marked as missing' },
-                { file: TABLE, text: 'Synced via SLTS Bridge Chrome Extension Log' },
             ],
         },
         {

@@ -6,7 +6,6 @@ import { ThemeCustomizer } from "@/components/ThemeCustomizer";
 import NotificationBell from "@/components/NotificationBell";
 import MobileNav from "@/components/MobileNav";
 import { performClientLogout } from "@/lib/client-logout";
-import ExtensionStatus from "@/components/ExtensionStatus";
 import { Search } from 'lucide-react';
 
 interface User {
@@ -78,7 +77,6 @@ export default function Header() {
             <div className="flex-1" />
 
             <div className="flex items-center gap-1 md:gap-3">
-                <ExtensionStatus />
                 <NotificationBell />
 
                 <div className="relative profile-dropdown">
