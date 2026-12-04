@@ -1,4 +1,4 @@
-import { billedIn } from '@/lib/billing-date';
+import { billedIn, sriLankaMonth } from '@/lib/billing-date';
 import { AppError } from '@/lib/error';
 import { prisma } from '@/lib/prisma';
 import { Prisma } from '@prisma/client';
@@ -42,8 +42,7 @@ export class BillingService {
         if (accessibleOpmcs !== undefined && (!contractor.opmcId || !accessibleOpmcs.includes(contractor.opmcId))) {
             throw AppError.forbidden('Contractor is outside your OPMC access');
         }
-        const periodStart = new Date(Date.UTC(currentYear, currentMonth - 1, 1));
-        const periodEnd = new Date(Date.UTC(currentYear, currentMonth, 1));
+        const { gte: periodStart, lt: periodEnd } = sriLankaMonth(currentMonth, currentYear);
         const sods = await prisma.serviceOrder.findMany({
             where: {
                 contractorId,

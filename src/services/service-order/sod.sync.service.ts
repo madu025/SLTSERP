@@ -1,3 +1,4 @@
+import { portalWorkDate } from '@/lib/sod-dates';
 import { HO_PAT_PASSED } from '@/lib/sod-portal-status';
 import { prisma } from '@/lib/prisma';
 import { AppError } from '@/lib/error';
@@ -1884,11 +1885,6 @@ export class SODSyncService {
             }
 
             const existing = existingMap.get(item.SO_NUM);
-            const isTransitioningToInstallClosed = isInstallClosed && existing && !isTerminalSltsStatus(existing.sltsStatus);
-            const hasStaleCompletedDate = isInstallClosed && existing && (
-                !existing.completedDate ||
-                (existing.receivedDate && Math.abs(existing.completedDate.getTime() - existing.receivedDate.getTime()) < 1000)
-            );
 
             // For returned SODs that are re-completed, CON_STATUS_DATE might be the original date
             // Use receivedDate (reactivation date) if it's later than CON_STATUS_DATE
@@ -1896,13 +1892,13 @@ export class SODSyncService {
             // learned about the return (drives Return Date column + return month attribution),
             // not the portal CON_STATUS_DATE which can lag the actual notification by days.
             const isReturnTransition = initialSltsStatus === 'RETURN' && (!existing || existing.sltsStatus !== 'RETURN');
-            const effectiveCompletedDate = (isTransitioningToInstallClosed || hasStaleCompletedDate)
-                ? new Date()
-                : (initialSltsStatus === 'COMPLETED' || isInstallClosed)
-                    ? (existing?.receivedDate && statusDate < existing.receivedDate ? existing.receivedDate : statusDate)
-                    : (isReturnTransition ? new Date() : undefined);
+            // The portal's own date, also when the order is first seen finished here days later; never in the future.
+            const closedAt = existing?.receivedDate && statusDate < existing.receivedDate ? existing.receivedDate : statusDate;
+            const effectiveCompletedDate = (initialSltsStatus === 'COMPLETED' || isInstallClosed)
+                ? (closedAt.getTime() > Date.now() ? new Date() : closedAt)
+                : (isReturnTransition ? new Date() : undefined);
 
-            const effectiveStatusDate = (isTransitioningToInstallClosed || hasStaleCompletedDate) ? effectiveCompletedDate : statusDate;
+            const effectiveStatusDate = statusDate;
 
             const updatePayload: Prisma.ServiceOrderUncheckedUpdateInput = {
                 lea: item.LEA,
@@ -2251,6 +2247,13 @@ export class SODSyncService {
                 externalStatusMap.set(item.SO_NUM, { status: item.CON_STATUS, statusDate: item.CON_STATUS_DATE, rawItem: item });
             });
 
+            // Only a row that dates the work gives the completed date; a PAT row's date never does.
+            const workDates = new Map<string, Date>();
+            for (const item of [...completedResults, ...rejectedResults]) {
+                const at = portalWorkDate(item, (v) => sltApiService.parseStatusDate(v));
+                if (item.SO_NUM && at) workDates.set(item.SO_NUM, at);
+            }
+
             // The signed-in i-Shamp search (by circuit) is the only source of a return, and decides over the completed and
             // rejected feeds when it shows a newer closed status (e.g. RC202610090089396, RETURN_CLOSED, on no feed).
             await SODSyncService.resolveMissingByPortalSearch(disappearedSods, externalStatusMap, rtom);
@@ -2322,8 +2325,9 @@ export class SODSyncService {
                                     status: SERVICE_ORDER_STATUS_VALUES.has(statusUpper) ? statusUpper : nextSltsStatus,
                                     // RETURN: ERP-side time (when the recovery sync learned the return)
                                     completedDate: (nextSltsStatus === 'COMPLETED' || nextSltsStatus === 'INSTALL_CLOSED')
-                                        ? statusDate
+                                        ? workDates.get(disappearedSod.soNum || '') ?? null
                                         : (nextSltsStatus === 'RETURN' ? new Date() : null),
+                                    completionDateUnknown: !workDates.has(disappearedSod.soNum || ''),
                                     // The i-Shamp search row of a closed return carries the real return moment.
                                     returnedAt: nextSltsStatus === 'RETURN' ? statusDate : undefined,
                                     returnReason: nextSltsStatus === 'RETURN' ? (disappearedSod.returnReason || (extStatus.status ? `Portal Returned: ${extStatus.status}` : 'Returned in external portal')) : null,

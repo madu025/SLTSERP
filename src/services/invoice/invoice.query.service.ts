@@ -1,4 +1,4 @@
-import { billedIn } from '@/lib/billing-date';
+import { billedIn, sriLankaMonth } from '@/lib/billing-date';
 import { prisma } from '@/lib/prisma';
 import { SODWithOPMC, RegionalInvoiceGroup } from '@/types/finance/invoice-service.types';
 
@@ -7,8 +7,7 @@ export class InvoiceQueryService {
      * Get Service Orders eligible for invoicing for a specific period
      */
     static async getEligibleSods(contractorId: string, month: number, year: number): Promise<SODWithOPMC[]> {
-        const startDate = new Date(Date.UTC(year, month - 1, 1));
-        const endDate = new Date(Date.UTC(year, month, 1));
+        const { gte: startDate, lt: endDate } = sriLankaMonth(month, year);
 
         return await prisma.serviceOrder.findMany({
             where: {

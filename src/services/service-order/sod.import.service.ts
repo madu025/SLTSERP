@@ -25,7 +25,7 @@ export class SODImportService {
             
         const existingSods = await prisma.serviceOrder.findMany({
             where: { soNum: { in: soNums } },
-            select: { id: true, soNum: true, sltsStatus: true, comments: true }
+            select: { id: true, soNum: true, sltsStatus: true, comments: true, completedDate: true }
         });
         const existingMap = new Map<string, typeof existingSods[0]>();
         existingSods.forEach(sod => existingMap.set(sod.soNum, sod));
@@ -88,7 +88,8 @@ export class SODImportService {
                         status: cleanStatus as import("@prisma/client").ServiceOrderStatus,
                         sltsStatus: sltsStatusVal as import("@prisma/client").ServiceOrderStatus,
                         contractorId: contractorId,
-                        completedDate: isCompleted ? new Date() : (isReturned ? null : undefined),
+                        // a sheet imported again keeps the date the order already has
+                        completedDate: isCompleted ? existing.completedDate ?? new Date() : (isReturned ? null : undefined),
                         returnReason: isReturned ? SODReturnClassifierService.classify(cleanStatus || 'Returned in Excel Import').category : (isCompleted ? null : undefined),
                         comments: isReturned ? (existing?.comments ? `${existing.comments}\n[AI_CLASSIFIED] Reason: ${cleanStatus || 'Returned in Excel Import'}` : `[AI_CLASSIFIED] Reason: ${cleanStatus || 'Returned in Excel Import'}`) : undefined,
                         voiceNumber, orderType, serviceType, customerName, address, dp, package: pkg, lea, woroTaskName, techContact, sales,

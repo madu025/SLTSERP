@@ -121,9 +121,10 @@ export class SODQueryService {
         }
 
         // Date Filtering
-        if (month && year) {
-            const startDate = new Date(year, month - 1, 1);
-            const nextMonth = new Date(year, month, 1);
+        if (year) {
+            // "All months" is the whole year
+            const startDate = new Date(year, month ? month - 1 : 0, 1);
+            const nextMonth = new Date(year, month ?? 12, 1);
 
             if (patFilter === 'READY') {
                 andFilters.push({

@@ -269,7 +269,8 @@ export class ReportService {
 
     if (customFrom && customTo) {
       startDate = new Date(customFrom);
-      endDate = new Date(customTo);
+      // a date without a time means the whole of that Sri Lanka day
+      endDate = /^\d{4}-\d{2}-\d{2}$/.test(customTo) ? getSriLankaEndOfDay(new Date(`${customTo}T12:00:00+05:30`)) : new Date(customTo);
       const monthsDiff = Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24 * 30));
       monthsToShow = Math.min(monthsDiff, 12);
     } else {

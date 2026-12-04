@@ -19,3 +19,9 @@ export function billedIn(range: { gte?: Date; lt?: Date; lte?: Date }) {
 export function installClosedIn(range: { gte?: Date; lt?: Date; lte?: Date }) {
     return { OR: [...billedIn(range).OR, { installClosedAt: null, completedDate: null, statusDate: range }] };
 }
+
+/** A Sri Lanka calendar month as instants: [gte, lt). */
+export function sriLankaMonth(month: number, year: number): { gte: Date; lt: Date } {
+    const start = (y: number, m: number) => new Date(Date.UTC(y, m, 1) - 330 * 60 * 1000);
+    return { gte: start(year, month - 1), lt: start(year, month) };
+}

@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma';
 import { PatStatusEnum, Prisma, ServiceOrderStatus } from '@prisma/client';
 import { billedIn, billingDate } from '@/lib/billing-date';
+import { getSriLankaDayKey } from '@/lib/timezone';
 import { safe } from '@/utils/safe-await.util';
 import { safeJsonParse } from '@/utils/safeJsonParse';
 
@@ -312,7 +313,7 @@ export class SODWipRevenueService {
 
             // Monthly Buildup Trend
             const refDate = billingDate(order) || order.receivedDate || order.createdAt;
-            const monthKey = new Date(refDate).toISOString().slice(0, 7); // YYYY-MM
+            const monthKey = getSriLankaDayKey(new Date(refDate)).slice(0, 7); // YYYY-MM, Sri Lanka
             const existingMonth = monthlyBuildupMap.get(monthKey) || { wipRevenue: 0, contractorCost: 0, materialCogs: 0, count: 0 };
             existingMonth.wipRevenue += accruedRevenue;
             existingMonth.contractorCost += contractorCost;

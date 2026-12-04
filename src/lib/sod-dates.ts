@@ -55,3 +55,9 @@ export function shownCompletedDate(order: {
     const movedOn = !!order.installClosedAt && !!order.completedDate && new Date(order.completedDate) > new Date(order.installClosedAt);
     return movedOn ? order.completedDate ?? null : null;
 }
+
+/** A returned order that is done again is dated by what happened after the return, not by its first round. */
+export function logSince(log: PortalLogEntry[], returnedAt: Date | null, parse: (value: string) => Date | null | undefined = (v) => new Date(v)): PortalLogEntry[] {
+    if (!returnedAt) return log;
+    return log.filter((e) => { const at = parse(e.at); return !!at && at > returnedAt; });
+}

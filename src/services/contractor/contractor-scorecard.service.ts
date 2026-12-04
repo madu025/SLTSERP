@@ -1,3 +1,4 @@
+import { sriLankaMonth } from '@/lib/billing-date';
 import { prisma } from '@/lib/prisma';
 import { resolveOpmcScope } from '@/lib/opmc-scope';
 import { SOD_FINANCIAL_COMPLETION_STATUSES, SOD_TURNAROUND_SLA_DAYS } from '@/lib/constants/sod-constants';
@@ -32,20 +33,20 @@ export class ContractorScorecardService {
 
     private static async compute(scope: string[] | null, month: string, trendMonths: number): Promise<ContractorScorecardReport> {
         const months = monthRange(month, Math.max(1, Math.min(12, trendMonths)));
-        const from = new Date(`${months[0]}-01T00:00:00.000Z`);
+        const from = new Date(`${months[0]}-01T00:00:00+05:30`);
         const [y, m] = month.split('-').map(Number);
-        const to = new Date(Date.UTC(y, m, 1) - 1);
+        const to = new Date(sriLankaMonth(m, y).lt.getTime() - 1);
         const done = [...SOD_FINANCIAL_COMPLETION_STATUSES] as string[];
 
         type DoneRaw = { cid: string | null; m: string; completed: bigint | number; within: bigint | number; pass: bigint | number; fail: bigint | number; days: bigint | number; teams: bigint | number };
         const [doneRows, returnRows] = await Promise.all([
             prisma.$queryRawUnsafe<DoneRaw[]>(
-                `SELECT so."contractorId"::text AS cid, to_char(COALESCE(so."installClosedAt", so."completedDate"), 'YYYY-MM') AS m, count(*) AS completed,
+                `SELECT so."contractorId"::text AS cid, to_char((COALESCE(so."installClosedAt", so."completedDate") AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Colombo', 'YYYY-MM') AS m, count(*) AS completed,
                         count(*) FILTER (WHERE so."receivedDate" IS NOT NULL AND so."completedDate" >= so."receivedDate"
                                          AND EXTRACT(EPOCH FROM (so."completedDate" - so."receivedDate")) / 86400.0 <= $5) AS within,
                         count(*) FILTER (WHERE so."sltsPatStatus"::text = ANY($6::text[])) AS pass,
                         count(*) FILTER (WHERE so."sltsPatStatus"::text = ANY($7::text[])) AS fail,
-                        count(DISTINCT COALESCE(so."installClosedAt", so."completedDate")::date) AS days, count(DISTINCT so."teamId") AS teams
+                        count(DISTINCT ((COALESCE(so."installClosedAt", so."completedDate") AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Colombo')::date) AS days, count(DISTINCT so."teamId") AS teams
                  FROM "ServiceOrder" so
                  WHERE so."status"::text = ANY($1::text[]) AND COALESCE(so."installClosedAt", so."completedDate") >= $2::timestamptz AND COALESCE(so."installClosedAt", so."completedDate") <= $3::timestamptz
                    AND ($4::uuid[] IS NULL OR so."opmcId" = ANY($4::uuid[]))
@@ -53,7 +54,7 @@ export class ContractorScorecardService {
                 done, from, to, scope, SOD_TURNAROUND_SLA_DAYS, PAT_PASS, PAT_FAIL,
             ),
             prisma.$queryRawUnsafe<{ cid: string | null; m: string; n: bigint | number }[]>(
-                `SELECT so."contractorId"::text AS cid, to_char(so."statusDate", 'YYYY-MM') AS m, count(*) AS n
+                `SELECT so."contractorId"::text AS cid, to_char((so."returnedAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Colombo', 'YYYY-MM') AS m, count(*) AS n
                  FROM "ServiceOrder" so
                  WHERE so."sltsStatus"::text = 'RETURN' AND so."returnedAt" >= $1::timestamptz AND so."returnedAt" <= $2::timestamptz
                    AND ($3::uuid[] IS NULL OR so."opmcId" = ANY($3::uuid[]))

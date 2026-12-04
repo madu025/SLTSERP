@@ -388,7 +388,7 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
                 await Promise.all(ids.map(id => patchOrder(id, { sltsStatus: "INPROGRESS" })));
                 toast.success(`${ids.length} orders marked as In Progress`);
             } else if (action === 'COMPLETE') {
-                await Promise.all(ids.map(id => patchOrder(id, { sltsStatus: "COMPLETED", completedDate: new Date().toISOString() })));
+                await Promise.all(ids.map(id => patchOrder(id, { sltsStatus: "COMPLETED" })));
                 toast.success(`${ids.length} orders marked as Completed`);
             } else if (action === 'DELETE') {
                 await Promise.all(ids.map(id => patchOrder(id, { sltsStatus: "RETURN", returnReason: "Bulk removal" })));

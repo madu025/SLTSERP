@@ -10,7 +10,7 @@ import {
 import { SODPortalDeviationService } from './sod-portal-deviation.service';
 import { sltApiService } from '@/services/slt/slt-api.service';
 import { getSriLankaDayKey } from '@/lib/timezone';
-import { datesFromPortalLog } from '@/lib/sod-dates';
+import { datesFromPortalLog, logSince } from '@/lib/sod-dates';
 
 /** One page takes 3-36 s. A pass stops starting reads here, before the next 10 minute run; the rest wait for it. */
 const PASS_BUDGET_MS = 8 * 60 * 1000;
@@ -25,7 +25,7 @@ export class SODPortalMaterialService {
     static async syncOrder(serviceOrderId: string, cookie?: string): Promise<{ items: number }> {
         const order = await prisma.serviceOrder.findUnique({
             where: { id: serviceOrderId },
-            select: { id: true, soNum: true, sltsStatus: true, completedDate: true, portalCompletedAt: true, portalMaterial: true },
+            select: { id: true, soNum: true, sltsStatus: true, completedDate: true, installClosedAt: true, createdAt: true, portalCompletedAt: true, portalMaterial: true },
         });
         if (!order) throw AppError.notFound('Service order not found');
 
@@ -65,8 +65,10 @@ export class SODPortalMaterialService {
         await prisma.sodPortalMaterial.upsert({ where: { serviceOrderId }, create: { serviceOrderId, ...data }, update: data });
         // The list before is never lost: every change adds a version
         if (!unchanged) await prisma.sodPortalMaterialVersion.create({ data: { serviceOrderId, items: data.items, readAt: now } });
-        if (!order.completedDate) await this.recordDatesFromLog(order, page.log);
-        else await this.recordSkippedInstallClose(order, page.log);
+        const returned = await prisma.serviceOrderStatusHistory.findFirst({ where: { serviceOrderId: order.id, status: 'RETURN' }, orderBy: { statusDate: 'desc' }, select: { statusDate: true } });
+        const log = logSince(page.log, returned?.statusDate ?? null, (v) => sltApiService.parseStatusDate(v));
+        if (!order.completedDate) await this.recordDatesFromLog(order, log);
+        else await this.recordSkippedInstallClose(order, log, returned?.statusDate ?? null);
         return { items: page.items.length };
     }
 
@@ -88,12 +90,15 @@ export class SODPortalMaterialService {
      * A finished order with no INSTALL_CLOSED in its history gets that row, dated when the drop wire was entered. The order's
      * status and completed date stay; installClosedAt moves its billing month. A date after the completion is not used.
      */
-    private static async recordSkippedInstallClose(order: { id: string; sltsStatus: string | null; completedDate: Date | null }, log: PortalLogEntry[]) {
+    private static async recordSkippedInstallClose(order: { id: string; sltsStatus: string | null; completedDate: Date | null; createdAt: Date; installClosedAt: Date | null }, log: PortalLogEntry[], returnedAt: Date | null) {
         if (!order.completedDate || (order.sltsStatus !== 'INSTALL_CLOSED' && order.sltsStatus !== 'COMPLETED')) return;
         const at = dropWireEnteredAt(log);
         const statusDate = at ? sltApiService.parseStatusDate(at) : null;
         if (!statusDate || getSriLankaDayKey(statusDate) > getSriLankaDayKey(order.completedDate)) return;
-        const known = await prisma.serviceOrderStatusHistory.findFirst({ where: { serviceOrderId: order.id, status: 'INSTALL_CLOSED' }, select: { id: true } });
+        if (order.installClosedAt) return;
+        const rows = await prisma.serviceOrderStatusHistory.findMany({ where: { serviceOrderId: order.id, status: 'INSTALL_CLOSED' }, select: { statusDate: true } });
+        // A row dated at the moment the ERP first saw the order is not an observed install close; one from before a return belongs to that round.
+        const known = rows.some((r) => Math.abs(r.statusDate.getTime() - order.createdAt.getTime()) > 2000 && (!returnedAt || r.statusDate > returnedAt));
         if (known) return;
         await prisma.$transaction([
             prisma.serviceOrderStatusHistory.create({ data: { serviceOrderId: order.id, status: 'INSTALL_CLOSED', statusDate } }),
@@ -122,6 +127,7 @@ export class SODPortalMaterialService {
         const startedAt = Date.now();
         const eligible: Prisma.ServiceOrderWhereInput = {
             OR: [{ completedDate: { gte: PORTAL_MATERIAL_FROM } }, { completedDate: null, statusDate: { gte: PORTAL_MATERIAL_FROM } }],
+            AND: [{ OR: [{ installClosedAt: null }, { installClosedAt: { gte: PORTAL_MATERIAL_FROM } }] }],
         };
         const completed: Prisma.ServiceOrderWhereInput = { OR: [{ portalCompletedAt: { not: null } }, { sltsStatus: 'COMPLETED' }] };
         const afterInstall: Prisma.ServiceOrderWhereInput = { OR: [{ sltsStatus: { in: STATUSES } }, { portalCompletedAt: { not: null } }] };

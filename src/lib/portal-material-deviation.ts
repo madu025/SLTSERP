@@ -3,8 +3,9 @@ import { PORTAL_TO_ERP_ITEM } from '@/lib/portal-material';
 /** Portal material applies to orders install-closed from 1 November 2026 (owner, 3 Dec 2026). */
 export const PORTAL_MATERIAL_FROM = new Date('2026-11-01T00:00:00+05:30');
 
-export function isPortalMaterialEligible(order: { completedDate?: Date | string | null; statusDate?: Date | string | null }): boolean {
-    const at = order.completedDate ?? order.statusDate;
+export function isPortalMaterialEligible(order: { installClosedAt?: Date | string | null; completedDate?: Date | string | null; statusDate?: Date | string | null }): boolean {
+    // an install close before the start date leaves the order out, also when it was completed later
+    const at = order.installClosedAt ?? order.completedDate ?? order.statusDate;
     return !!at && new Date(at).getTime() >= PORTAL_MATERIAL_FROM.getTime();
 }
 

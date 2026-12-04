@@ -103,6 +103,13 @@ export class CompletedSODSyncService {
                     });
                     const uniqueResults = Array.from(uniqueCompletedMap.values());
 
+                    // Read from every row: the approved row replaces the COMPLETED one in the merged list.
+                    const portalDone = new Map<string, Date>();
+                    for (const r of allResults) {
+                        const at = portalCompletedAtFromRow(r.CON_STATUS, r.CON_STATUS_DATE);
+                        if (r.SO_NUM && at) portalDone.set(r.SO_NUM, at);
+                    }
+
                     // The approved row of an order replaces its completed row above; the work date comes only from a row that dates the work.
                     const workDates = new Map<string, Date>();
                     for (const r of allResults) {
@@ -333,7 +340,7 @@ export class CompletedSODSyncService {
                                     // When SLT completed the order in the portal. The ERP keeps INSTALL_CLOSED, so this date is the only record of the
                                     // portal completion; the daily report's Completed column counts by it (1 Dec 2026: report 10, portal 350).
                                     // Only a COMPLETED row carries that date: a later PAT row restates CON_STATUS_DATE as the PAT date.
-                                    const portalCompletedAt = portalCompletedAtFromRow(sltData.CON_STATUS, sltData.CON_STATUS_DATE);
+                                    const portalCompletedAt = portalDone.get(sltData.SO_NUM) ?? null;
                                     if (portalCompletedAt && !localSOD.portalCompletedAt) {
                                         const current = await prisma.serviceOrder.findUnique({ where: { id: localSOD.id }, select: { sltsStatus: true, completedDate: true, installClosedAt: true } });
                                         const dates = current ? onPortalCompleted(current, portalCompletedAt) : null;

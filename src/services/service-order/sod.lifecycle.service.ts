@@ -36,7 +36,7 @@ export class SODLifecycleService {
      * Prepare update data for status transitions
      */
     static async prepareStatusTransition(
-        oldOrder: { sltsStatus: string; status: string | null; statusDate: Date | null; comments: string | null; returnReason: string | null; sltsPatStatus?: string | null; opmcPatStatus?: string | null; hoPatStatus?: string | null; isInvoicable?: boolean },
+        oldOrder: { sltsStatus: string; status: string | null; statusDate: Date | null; comments: string | null; returnReason: string | null; completedDate?: Date | null; sltsPatStatus?: string | null; opmcPatStatus?: string | null; hoPatStatus?: string | null; isInvoicable?: boolean },
         data: ServiceOrderUpdateData
     ): Promise<Prisma.ServiceOrderUncheckedUpdateInput> {
         const { sltsStatus, status, statusDate, receivedDate, completedDate, contractorId, comments, ...otherData } = data;
@@ -48,7 +48,8 @@ export class SODLifecycleService {
             }
             updateData.sltsStatus = sltsStatus as ServiceOrderStatus;
             if (sltsStatus === 'COMPLETED' && !completedDate) {
-                updateData.completedDate = new Date();
+                // completing an order that is already completed keeps its date
+                updateData.completedDate = (oldOrder.sltsStatus === 'COMPLETED' && oldOrder.completedDate) || new Date();
             }
 
             // Manual edits must keep both status fields coherent: when the portal-mirror

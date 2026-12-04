@@ -233,7 +233,7 @@ export class TransactionService {
         const sods = await prisma.serviceOrder.findMany({
             where: {
                 contractorId,
-                sltsStatus: 'COMPLETED',
+                sltsStatus: { in: ['COMPLETED', 'INSTALL_CLOSED'] },
                 AND: [billedIn({ gte: usageStart, lte: usageEnd })]
             },
             include: { materialUsage: true }

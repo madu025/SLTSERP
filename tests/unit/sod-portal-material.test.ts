@@ -103,6 +103,7 @@ test('i-Shamp against ERP: only portal items are compared, F1 not G1 or wastage;
     assert.equal(result.wastage, 5);
     assert.equal(isPortalMaterialEligible({ completedDate: '2026-10-31T18:00:00Z' }), false);
     assert.equal(isPortalMaterialEligible({ completedDate: '2026-10-31T18:30:00Z' }), true);
+    assert.equal(isPortalMaterialEligible({ installClosedAt: '2026-10-20T05:00:00Z', completedDate: '2026-11-20T05:00:00Z' }), false);
 });
 
 test('existing material is filled as Existing and never expected as used; re-used is used', () => {

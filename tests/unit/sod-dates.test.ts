@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { datesFromPortalLog, portalWorkDate, onPortalCompleted, shownCompletedDate } from '../../src/lib/sod-dates';
+import { datesFromPortalLog, portalWorkDate, onPortalCompleted, shownCompletedDate, logSince } from '../../src/lib/sod-dates';
+import { sriLankaMonth } from '../../src/lib/billing-date';
 
 const d = (s: string) => new Date(s);
 
@@ -41,4 +42,16 @@ test('the Completed Date column never shows an install close as a completion', (
     assert.equal(shownCompletedDate({ sltsStatus: 'INSTALL_CLOSED', completedDate: completed, installClosedAt: installed }), completed);
     assert.equal(shownCompletedDate({ sltsStatus: 'INSTALL_CLOSED', completedDate: installed, portalCompletedAt: completed }), completed);
     assert.equal(shownCompletedDate({ sltsStatus: 'COMPLETED', completedDate: completed }), completed);
+});
+
+test('after a return only what the log shows since then dates the order', () => {
+    const log = [line('2026-11-02T10:00:00Z', 'Service Order Completed XX1'), line('2026-11-20T10:00:00Z', 'Service Order Completed XX1')];
+    assert.equal(logSince(log, null).length, 2);
+    assert.deepEqual(datesFromPortalLog(logSince(log, d('2026-11-10T00:00:00Z')))?.completed, d('2026-11-20T10:00:00Z'));
+});
+
+test('a billing month starts and ends at Sri Lanka midnight', () => {
+    const { gte, lt } = sriLankaMonth(12, 2026);
+    assert.equal(gte.toISOString(), '2026-11-30T18:30:00.000Z');
+    assert.equal(lt.toISOString(), '2026-12-31T18:30:00.000Z');
 });

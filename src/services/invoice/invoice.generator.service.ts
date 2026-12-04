@@ -1,4 +1,4 @@
-import { billedIn } from '@/lib/billing-date';
+import { billedIn, sriLankaMonth } from '@/lib/billing-date';
 import { createHash } from 'node:crypto';
 import { AppError } from '@/lib/error';
 import { prisma } from '@/lib/prisma';
@@ -70,8 +70,7 @@ export class InvoiceGeneratorService {
         const area = data.opmcId ? await db.oPMC.findUnique({ where: { id: data.opmcId }, select: { rtom: true } }) : contractor.opmc;
         if (data.opmcId && !area) throw AppError.notFound('Area not found');
 
-        const periodStart = new Date(Date.UTC(currentYear, currentMonth - 1, 1));
-        const periodEnd = new Date(Date.UTC(currentYear, currentMonth, 1));
+        const { gte: periodStart, lt: periodEnd } = sriLankaMonth(currentMonth, currentYear);
 
         let sodWhere: Record<string, unknown> = {
             contractorId: data.contractorId,

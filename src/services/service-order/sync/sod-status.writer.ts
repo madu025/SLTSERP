@@ -83,6 +83,7 @@ const MINIMAL_SOD_SELECT = {
     statusDate: true,
     completedDate: true,
     installClosedAt: true,
+    portalCompletedAt: true,
     returnReason: true,
 } as const;
 
@@ -96,6 +97,7 @@ interface StatusRow {
     statusDate: Date | null;
     completedDate: Date | null;
     installClosedAt?: Date | null;
+    portalCompletedAt?: Date | null;
     returnReason: string | null;
 }
 
@@ -292,6 +294,8 @@ export async function applySodStatus(input: {
         // A returned connection did not complete: stale completion data would be billed.
         if (storedDate) data.completedDate = null;
         if (stored.installClosedAt) data.installClosedAt = null;
+        // the next round gets its own portal completion
+        if (stored.portalCompletedAt) data.portalCompletedAt = null;
         // The return date lives in returnedAt: completedDate is cleared above and statusDate follows the portal's last touch (the
         // sweep rewrites it every pass). Set once, on the move into RETURN: the caller's moment, else the date a person typed,
         // else now (the sweep learns of a return within minutes).
