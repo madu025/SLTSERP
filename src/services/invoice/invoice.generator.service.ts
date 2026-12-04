@@ -1,3 +1,4 @@
+import { billedIn } from '@/lib/billing-date';
 import { createHash } from 'node:crypto';
 import { AppError } from '@/lib/error';
 import { prisma } from '@/lib/prisma';
@@ -74,7 +75,7 @@ export class InvoiceGeneratorService {
 
         let sodWhere: Record<string, unknown> = {
             contractorId: data.contractorId,
-            completedDate: { gte: periodStart, lt: periodEnd },
+            AND: [billedIn({ gte: periodStart, lt: periodEnd })],
             OR: [
                 { status: { in: ['COMPLETED', 'INSTALL_CLOSED'] } },
                 { sltsStatus: 'COMPLETED' }
@@ -90,7 +91,7 @@ export class InvoiceGeneratorService {
                 id: { in: data.sodIds },
                 contractorId: data.contractorId,
                 ...(data.opmcId ? { opmcId: data.opmcId } : {}),
-                completedDate: data.allowLate ? { lt: periodEnd } : { gte: periodStart, lt: periodEnd },
+                AND: [billedIn(data.allowLate ? { lt: periodEnd } : { gte: periodStart, lt: periodEnd })],
                 OR: [
                     { status: { in: ['COMPLETED', 'INSTALL_CLOSED'] } },
                     { sltsStatus: 'COMPLETED' }

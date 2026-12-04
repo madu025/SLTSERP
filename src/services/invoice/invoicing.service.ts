@@ -1,3 +1,4 @@
+import { billedIn, billingDate } from '@/lib/billing-date';
 import { prisma } from '@/lib/prisma';
 import { AppError } from '@/lib/error';
 import { resolveOpmcScope } from '@/lib/opmc-scope';
@@ -36,13 +37,13 @@ export class InvoicingService {
         const end = monthRange(filter.month, filter.year).lt;
         const orders = await prisma.serviceOrder.findMany({
             where: {
-                sodApprovalStage: { in: [...SOD_READY_STAGES] }, invoiced: false, contractorId: { not: null }, contractorVerifiedAt: { not: null }, completedDate: { lt: end }, AND: [SOD_PAT_OK],
+                sodApprovalStage: { in: [...SOD_READY_STAGES] }, invoiced: false, contractorId: { not: null }, contractorVerifiedAt: { not: null }, AND: [SOD_PAT_OK, billedIn({ lt: end })],
                 ...(scope === undefined ? {} : { opmcId: { in: scope } }),
                 ...(filter.rtom ? { rtom: filter.rtom } : {}), ...(filter.contractorId ? { contractorId: filter.contractorId } : {}),
             },
             orderBy: [{ completedDate: 'asc' }, { soNum: 'asc' }], take: MAX_ORDERS,
             select: {
-                id: true, soNum: true, completedDate: true, contractorId: true, opmcId: true, rtom: true, contractorAmount: true, revenueAmount: true, invoicingHeldAt: true, invoicingHoldReason: true,
+                id: true, soNum: true, completedDate: true, installClosedAt: true, contractorId: true, opmcId: true, rtom: true, contractorAmount: true, revenueAmount: true, invoicingHeldAt: true, invoicingHoldReason: true,
                 contractor: { select: { name: true } },
             },
         });
@@ -54,8 +55,8 @@ export class InvoicingService {
             const map = held ? heldByKey : byKey;
             const key = `${o.contractorId}:${o.opmcId}`;
             const g = map.get(key) ?? { key, contractorId: o.contractorId, contractorName: o.contractor?.name ?? '-', opmcId: o.opmcId, area: o.rtom, orders: [], total: 0, lateCount: 0 };
-            const late = isLateSod(o.completedDate, filter.month, filter.year);
-            g.orders.push({ id: o.id, soNum: o.soNum, completedDate: o.completedDate, completedMonth: completedMonthLabel(o.completedDate), late, contractorAmount: num(o.contractorAmount), revenueAmount: num(o.revenueAmount), held, holdReason: o.invoicingHoldReason });
+            const late = isLateSod(billingDate(o), filter.month, filter.year);
+            g.orders.push({ id: o.id, soNum: o.soNum, completedDate: o.completedDate, completedMonth: completedMonthLabel(billingDate(o)), late, contractorAmount: num(o.contractorAmount), revenueAmount: num(o.revenueAmount), held, holdReason: o.invoicingHoldReason });
             g.total += num(o.contractorAmount);
             if (late) g.lateCount += 1;
             map.set(key, g);
@@ -92,7 +93,7 @@ export class InvoicingService {
         const end = monthRange(input.month, input.year).lt;
         const orders = await prisma.serviceOrder.findMany({
             where: {
-                id: { in: ids }, sodApprovalStage: { in: [...SOD_READY_STAGES] }, invoiced: false, contractorId: { not: null }, contractorVerifiedAt: { not: null }, invoicingHeldAt: null, completedDate: { lt: end },
+                id: { in: ids }, sodApprovalStage: { in: [...SOD_READY_STAGES] }, invoiced: false, contractorId: { not: null }, contractorVerifiedAt: { not: null }, invoicingHeldAt: null, AND: [billedIn({ lt: end })],
                 ...(scope === undefined ? {} : { opmcId: { in: scope } }),
             },
             select: { id: true, soNum: true, contractorId: true, opmcId: true },

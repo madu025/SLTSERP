@@ -27,6 +27,8 @@ model ServiceOrder {
   scheduledTime       String?
   comments            String?
   completedDate       DateTime?
+  /// Set only when the portal skipped install close: the drop wire entry date, also in the status history. Billing uses it.
+  installClosedAt     DateTime?
   ontSerialNumber     String?
   dpDetails           String?
   patStatus           String?
@@ -126,6 +128,7 @@ model ServiceOrder {
   @@index([sltsStatus])
   @@index([createdAt])
   @@index([completedDate])
+  @@index([installClosedAt])
   @@index([updatedAt])
   @@index([opmcId, status])
   @@index([opmcId, sltsStatus])

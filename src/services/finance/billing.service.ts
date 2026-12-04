@@ -1,3 +1,4 @@
+import { billedIn } from '@/lib/billing-date';
 import { AppError } from '@/lib/error';
 import { prisma } from '@/lib/prisma';
 import { Prisma } from '@prisma/client';
@@ -46,7 +47,7 @@ export class BillingService {
         const sods = await prisma.serviceOrder.findMany({
             where: {
                 contractorId,
-                completedDate: { gte: periodStart, lt: periodEnd },
+                AND: [billedIn({ gte: periodStart, lt: periodEnd })],
                 OR: [{ status: { in: ['COMPLETED', 'INSTALL_CLOSED'] } }, { sltsStatus: 'COMPLETED' }],
                 isInvoicable: true,
                 invoiceId: null,

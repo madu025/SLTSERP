@@ -1225,7 +1225,9 @@ Received ${fmtColomboDate(order.receivedDate)}` : ""}`
                                     <>
                                         {isColumnVisible('completedDate') && (
                                         <td className="px-2 border-r border-border/15 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 font-mono">
-                                            {order.completedDate 
+                                            {filterType === "install_closed" && order.installClosedAt
+                                                ? fmtColomboDate(order.installClosedAt)
+                                                : order.completedDate 
                                                 ? fmtColomboDate(order.completedDate)
                                                 : order.statusDate
                                                     ? fmtColomboDate(order.statusDate)

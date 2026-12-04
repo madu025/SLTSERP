@@ -163,8 +163,9 @@ export class SODQueryService {
             } else if (filter === 'install_closed') {
                 andFilters.push({
                     OR: [
-                        { completedDate: { gte: startDate, lt: nextMonth } },
-                        { statusDate: { gte: startDate, lt: nextMonth } }
+                        { installClosedAt: { gte: startDate, lt: nextMonth } },
+                        { installClosedAt: null, completedDate: { gte: startDate, lt: nextMonth } },
+                        { installClosedAt: null, statusDate: { gte: startDate, lt: nextMonth } }
                     ]
                 });
             } else {
@@ -399,6 +400,7 @@ export class SODQueryService {
                     statusDate: true,
                     sltsStatus: true,
                     completedDate: true,
+                    installClosedAt: true,
                     opmcId: true,
                     contractorId: true,
                     contractor: { select: { id: true, name: true } },
@@ -995,6 +997,7 @@ export class SODQueryService {
                     ontSerialNumber: true,
                     receivedDate: true,
                     completedDate: true,
+                    installClosedAt: true,
                     statusDate: true,
                     directTeam: true,
                     opmcId: true,

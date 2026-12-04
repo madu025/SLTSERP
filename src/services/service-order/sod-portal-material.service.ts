@@ -69,8 +69,8 @@ export class SODPortalMaterialService {
     }
 
     /**
-     * A finished order with no INSTALL_CLOSED in its history gets that row, dated when the drop wire was entered. Only the
-     * history is written: the order's status and completed date stay. A date after the completion is not used.
+     * A finished order with no INSTALL_CLOSED in its history gets that row, dated when the drop wire was entered. The order's
+     * status and completed date stay; installClosedAt moves its billing month. A date after the completion is not used.
      */
     private static async recordSkippedInstallClose(order: { id: string; sltsStatus: string | null; completedDate: Date | null }, log: PortalLogEntry[]) {
         if (!order.completedDate || (order.sltsStatus !== 'INSTALL_CLOSED' && order.sltsStatus !== 'COMPLETED')) return;
@@ -78,7 +78,11 @@ export class SODPortalMaterialService {
         const statusDate = at ? sltApiService.parseStatusDate(at) : null;
         if (!statusDate || getSriLankaDayKey(statusDate) > getSriLankaDayKey(order.completedDate)) return;
         const known = await prisma.serviceOrderStatusHistory.findFirst({ where: { serviceOrderId: order.id, status: 'INSTALL_CLOSED' }, select: { id: true } });
-        if (!known) await prisma.serviceOrderStatusHistory.create({ data: { serviceOrderId: order.id, status: 'INSTALL_CLOSED', statusDate } });
+        if (known) return;
+        await prisma.$transaction([
+            prisma.serviceOrderStatusHistory.create({ data: { serviceOrderId: order.id, status: 'INSTALL_CLOSED', statusDate } }),
+            prisma.serviceOrder.update({ where: { id: order.id }, data: { installClosedAt: statusDate }, select: { id: true } }),
+        ]);
     }
 
     private static async readPage(soNum: string, status: string, cookie?: string) {

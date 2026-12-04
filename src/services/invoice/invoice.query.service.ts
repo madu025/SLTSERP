@@ -1,3 +1,4 @@
+import { billedIn } from '@/lib/billing-date';
 import { prisma } from '@/lib/prisma';
 import { SODWithOPMC, RegionalInvoiceGroup } from '@/types/finance/invoice-service.types';
 
@@ -16,7 +17,7 @@ export class InvoiceQueryService {
                     { status: { in: ['COMPLETED', 'INSTALL_CLOSED'] } },
                     { sltsStatus: 'COMPLETED' }
                 ],
-                completedDate: { gte: startDate, lt: endDate },
+                AND: [billedIn({ gte: startDate, lt: endDate })],
                 isInvoicable: true,
                 invoiced: false,
                 invoiceId: null
