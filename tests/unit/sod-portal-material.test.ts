@@ -2,7 +2,7 @@ import { composePoleTag, isCompletePoleTag, parsePoleTag } from '../../src/lib/p
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isWorkNotMaterial, materialState, nextMaterialCheck, nextMaterialRetry, parsePortalMaterialPage, portalLinesToMatrix } from '@/lib/portal-material';
+import { isWorkNotMaterial, materialState, nextMaterialCheck, nextMaterialRetry, dropWireEnteredAt, parsePortalMaterialPage, portalLinesToMatrix } from '@/lib/portal-material';
 import { SOD_STANDARD_MATRIX_CONFIG } from '@/config/sod-matrix-config';
 import { compareMaterial, isPortalMaterialEligible } from '@/lib/portal-material-deviation';
 
@@ -33,6 +33,16 @@ test('a failed read is retried after 1, 3 and 6 hours, then daily, and never giv
     const now = new Date('2026-12-03T00:00:00Z');
     const hours = [1, 2, 3, 4, 20].map((n) => (nextMaterialRetry(now, n).getTime() - now.getTime()) / 3600000);
     assert.deepEqual(hours, [1, 3, 6, 24, 24]);
+});
+
+test('the install close of a skipped order is dated by the first drop wire entry', () => {
+    const line = (at: string, message: string) => ({ at, user: 'u', message });
+    assert.equal(dropWireEnteredAt([
+        line('12/03/2026 09:00:00 AM', 'Meterial Updated FTTH-DW 90'),
+        line('11/30/2026 03:00:46 PM', 'Meterial Inserted FTTH-DW 80'),
+        line('11/01/2026 10:00:00 AM', 'Meterial Inserted DW-RT 2'),
+    ]), '11/30/2026 03:00:46 PM');
+    assert.equal(dropWireEnteredAt([line('11/30/2026 03:00:46 PM', 'Service Order Completed A1')]), null);
 });
 
 test('the portal material never touches stock usage, and the API checks the OPMC scope', () => {

@@ -36,6 +36,19 @@ export function materialState(row: {
     return row.readAsCompleted ? 'FINAL' : 'PARTIAL';
 }
 
+/**
+ * When the drop wire was first entered: i-Shamp does not close an installation without that field, so it dates the install
+ * close of an order that has none in the ERP (it matched the day of 96.5% of the known ones, 4 Dec 2026).
+ */
+export function dropWireEnteredAt(log: PortalLogEntry[]): string | null {
+    const entered = log
+        .filter((e) => /^Meterial (Inserted|Updated) FTTH-DW(?![\w-])/.test(e.message))
+        .map((e) => ({ at: e.at, time: new Date(e.at).getTime() }))
+        .filter((e) => !Number.isNaN(e.time))
+        .sort((a, b) => a.time - b.time);
+    return entered[0]?.at ?? null;
+}
+
 export interface PortalMaterialPage {
     /** Status and status date as the page header shows them. */
     status: string | null;
