@@ -12,7 +12,7 @@ import { SODPortalDeviationService } from './sod-portal-deviation.service';
 /** One page takes 3-36 s. A pass stops starting reads here, before the next 10 minute run; the rest wait for it. */
 const PASS_BUDGET_MS = 8 * 60 * 1000;
 /** Pages read at the same time: one at a time would need days for a month of orders. */
-const PARALLEL_READS = 3;
+const PARALLEL_READS = 5;
 const STATUSES: ServiceOrderStatus[] = [...AFTER_INSTALL_STATUSES];
 /** The ERP keeps INSTALL_CLOSED after the portal completes an order; portalCompletedAt records that. */
 const isCompleted = (o: { sltsStatus: string | null; portalCompletedAt: Date | null }) => o.sltsStatus === 'COMPLETED' || !!o.portalCompletedAt;
@@ -122,8 +122,8 @@ export class SODPortalMaterialService {
 
         let next = 0;
         const worker = async () => {
-            // Five failures in a row: the portal or the sign-in is down, leave the rest for later
-            while (next < queue.length && failedInARow < 5 && Date.now() - startedAt <= PASS_BUDGET_MS) {
+            // Two failed rounds in a row: the portal or the sign-in is down, leave the rest for later
+            while (next < queue.length && failedInARow < PARALLEL_READS * 2 && Date.now() - startedAt <= PASS_BUDGET_MS) {
                 const { id } = queue[next++];
                 const [error] = await safe(this.syncOrder(id, cookie));
                 if (error) { failed++; failedInARow++; } else { read++; failedInARow = 0; }
