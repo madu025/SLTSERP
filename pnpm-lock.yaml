@@ -304,9 +304,6 @@ importers:
       tesseract.js:
         specifier: ^7.0.0
         version: 7.0.0
-      tsx:
-        specifier: ^4.22.5
-        version: 4.22.5
       tweetsodium:
         specifier: ^0.0.4
         version: 0.0.4
@@ -371,6 +368,9 @@ importers:
       tailwindcss:
         specifier: ^4
         version: 4.1.18
+      tsx:
+        specifier: ^4.22.5
+        version: 4.22.5
       tw-animate-css:
         specifier: ^1.4.0
         version: 1.4.0

@@ -17,11 +17,6 @@ COPY prisma ./prisma/
 COPY prisma.config.ts ./prisma.config.ts
 RUN pnpm install --frozen-lockfile
 
-# Runtime packages only: the build and test tools of the full install made the image about 3 GB, which every deploy had to pull.
-# tsx is a runtime dependency (the release job runs the seeds with it); @next/swc is only used to build.
-FROM deps AS prod-deps
-RUN CI=true pnpm install --frozen-lockfile --prod  && pnpm exec prisma generate  && rm -rf node_modules/.pnpm/@next+swc-* node_modules/@next/swc-*
-
 # Stage 2: Build the application
 FROM node:22-alpine AS builder
 WORKDIR /app
@@ -60,7 +55,7 @@ COPY --from=builder /app/package.json ./package.json
 COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/prisma.config.ts ./prisma.config.ts
 COPY --from=builder /app/docker-entrypoint.sh ./docker-entrypoint.sh
-COPY --from=prod-deps /app/node_modules ./node_modules
+COPY --from=builder /app/node_modules ./node_modules
 # The release job runs Prisma and the DB-backed catalog reconciliation from this
 # image before Coolify switches traffic. Keep the small source dependency graph
 # in the runner so `pnpm run db:release` is self-contained and reproducible.
