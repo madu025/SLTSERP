@@ -14,8 +14,8 @@ import { datesFromPortalLog, logSince } from '@/lib/sod-dates';
 
 /** One page takes 3-36 s. A pass stops starting reads here, before the next 10 minute run; the rest wait for it. */
 const PASS_BUDGET_MS = 8 * 60 * 1000;
-/** The portal answers parallel reads with HTTP 504 and gets no faster (4 Dec 2026: 3 and 5 at once), so one at a time. */
-const PARALLEL_READS = 1;
+/** 3 and 5 at once brought HTTP 504 and no more speed (4 Dec 2026). The owner asked to try 2; go back to 1 if errors rise. */
+const PARALLEL_READS = 2;
 const STATUSES: ServiceOrderStatus[] = [...AFTER_INSTALL_STATUSES];
 /** The ERP keeps INSTALL_CLOSED after the portal completes an order; portalCompletedAt records that. */
 const isCompleted = (o: { sltsStatus: string | null; portalCompletedAt: Date | null }) => o.sltsStatus === 'COMPLETED' || !!o.portalCompletedAt;
