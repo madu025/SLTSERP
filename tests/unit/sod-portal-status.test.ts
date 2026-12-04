@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PAST_INSTALL_CLOSE, portalStatusRows } from '../../src/lib/sod-portal-status';
+import { PAST_INSTALL_CLOSE, hoApprovedRows, portalStatusRows } from '../../src/lib/sod-portal-status';
 
 const parse = (v: string) => new Date(v);
 
@@ -17,4 +17,13 @@ test('one row per order, the newest status; unknown statuses and unreadable date
 test('install closed is the only listed status that stays on the Install Closed page', () => {
     assert.ok(!PAST_INSTALL_CLOSE.includes('INSTALL_CLOSED'));
     for (const s of ['COMPLETED', 'PAT_PASSED', 'PAT_OPMC_PASSED', 'OPMC_PAT_SKIP', 'PAT_REJECTED']) assert.ok(PAST_INSTALL_CLOSE.includes(s), s);
+});
+
+test('only PAT_PASSED rows of the approved list count as an HO pass', () => {
+    const rows = hoApprovedRows([
+        { SO_NUM: 'A', CON_STATUS: 'PAT_PASSED', CON_STATUS_DATE: '2026-01-26T09:23:02Z' },
+        { SO_NUM: 'B', CON_STATUS: 'PAT_OPMC_PASSED', CON_STATUS_DATE: '2026-01-26T09:23:02Z' },
+        { SO_NUM: 'C', CON_STATUS: 'PAT_PASSED', CON_STATUS_DATE: '' },
+    ], parse);
+    assert.deepEqual(rows.map((r) => r.soNum), ['A']);
 });

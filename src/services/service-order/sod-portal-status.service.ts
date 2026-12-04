@@ -20,4 +20,21 @@ export class SODPortalStatusService {
         }
         return changed;
     }
+
+    /**
+     * An order on the portal's APPROVED list has passed HO PAT. The global HO list does not carry all of them: 39,913 orders
+     * passed in January to May 2026 stayed PENDING here (4 Dec 2026).
+     */
+    static async recordHoApproved(rows: { soNum: string; at: Date }[]): Promise<number> {
+        let changed = 0;
+        for (let i = 0; i < rows.length; i += 500) {
+            const values = Prisma.join(rows.slice(i, i + 500).map((r) => Prisma.sql`(${r.soNum}, ${r.at.toISOString()}::timestamptz)`));
+            changed += await prisma.$executeRaw`
+                UPDATE "ServiceOrder" AS s SET "hoPatStatus" = 'PAT_PASSED', "hoPatDate" = v.at AT TIME ZONE 'UTC', "updatedAt" = now() AT TIME ZONE 'UTC'
+                FROM (VALUES ${values}) AS v(so, at)
+                WHERE s."soNum" = v.so
+                  AND (s."hoPatStatus" IS NULL OR s."hoPatStatus"::text NOT IN ('PAT_PASSED', 'PASSED'))`;
+        }
+        return changed;
+    }
 }

@@ -1,5 +1,5 @@
 import { patFieldsFromCompletedFeed } from '@/lib/sod-pat-from-feed';
-import { portalStatusRows } from '@/lib/sod-portal-status';
+import { hoApprovedRows, portalStatusRows } from '@/lib/sod-portal-status';
 import { SODPortalStatusService } from './sod-portal-status.service';
 import { portalCompletedAtFromRow } from '@/lib/sod-portal-completed';
 import { prisma } from '@/lib/prisma';
@@ -512,6 +512,7 @@ export class CompletedSODSyncService {
 
                     // after the inserts, so a new order gets its portal status too
                     await SODPortalStatusService.record(portalStatusRows(uniqueResults, (v) => sltApiService.parseStatusDate(v)));
+                    await SODPortalStatusService.recordHoApproved(hoApprovedRows(approvedResults, (v) => sltApiService.parseStatusDate(v)));
                 } catch (opmcErr) {
                     console.error(`[COMPLETED-SOD-SYNC] [OPMC-ERROR] OPMC ${opmc.name}:`, opmcErr);
                     errors.push(`Processing OPMC ${opmc.name} failed: ${(opmcErr as Error).message}`);

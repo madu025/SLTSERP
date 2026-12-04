@@ -36,3 +36,17 @@ export function portalStatusRows(
     }
     return [...rows.values()];
 }
+
+/** Orders of an APPROVED list that passed HO PAT, with the pass date the list shows. */
+export function hoApprovedRows(
+    rows: { SO_NUM?: string; CON_STATUS?: string; CON_STATUS_DATE?: string }[],
+    parse: (value: string) => Date | null,
+): { soNum: string; at: Date }[] {
+    const passed = new Map<string, Date>();
+    for (const row of rows) {
+        if (!row.SO_NUM || (row.CON_STATUS || '').toUpperCase() !== 'PAT_PASSED') continue;
+        const at = parse(row.CON_STATUS_DATE || '');
+        if (at && !Number.isNaN(at.getTime())) passed.set(row.SO_NUM, at);
+    }
+    return [...passed].map(([soNum, at]) => ({ soNum, at }));
+}
