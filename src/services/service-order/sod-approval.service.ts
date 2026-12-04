@@ -1,3 +1,4 @@
+import { billedIn } from '@/lib/billing-date';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { AppError } from '@/lib/error';
@@ -137,11 +138,11 @@ export class SodApprovalService {
             ...(scope === undefined ? {} : { opmcId: { in: scope } }),
             ...(filter.rtom ? { rtom: filter.rtom } : {}),
             ...(filter.contractorId ? { contractorId: filter.contractorId } : {}),
-            ...(filter.month && filter.year ? { completedDate: monthRange(filter.month, filter.year) } : {}),
+            ...(filter.month && filter.year ? { AND: [billedIn(monthRange(filter.month, filter.year))] } : {}),
         };
         // Only orders whose PAT approvals have all passed are worked on here: the order could not be invoiced before that, so the people
         // who pass it would be spending their time on an order that stops at the last step. The others are counted and shown as waiting.
-        const base = { ...inMySteps, AND: [SOD_PAT_OK, ...(q ? [{ OR: [{ soNum: { contains: q, mode: 'insensitive' as const } }, { customerName: { contains: q, mode: 'insensitive' as const } }, { voiceNumber: { contains: q } }] }] : [])] };
+        const base = { ...inMySteps, AND: [...(inMySteps.AND ?? []), SOD_PAT_OK, ...(q ? [{ OR: [{ soNum: { contains: q, mode: 'insensitive' as const } }, { customerName: { contains: q, mode: 'insensitive' as const } }, { voiceNumber: { contains: q } }] }] : [])] };
         const [byStage, orders, awaitingPat] = await Promise.all([
             prisma.serviceOrder.groupBy({ by: ['sodApprovalStage'], where: base, _count: { _all: true } }),
             prisma.serviceOrder.findMany({

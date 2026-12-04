@@ -1,3 +1,4 @@
+import { HO_PAT_PASSED } from '@/lib/sod-portal-status';
 import { prisma } from '@/lib/prisma';
 import { AppError } from '@/lib/error';
 import { Prisma, ServiceOrder } from '@prisma/client';
@@ -862,7 +863,12 @@ export class SODSyncService {
         // through the status writer (same status, so no gate and no history row). A row with no status date either is left alone
         // rather than given an invented date.
         const undated = await prisma.serviceOrder.findMany({
-            where: { sltsStatus: { in: ['INSTALL_CLOSED', 'COMPLETED'] }, completedDate: null, statusDate: { not: null } },
+            // a row the portal shows at a PAT step has a PAT date as its status date: it waits for the portal log instead
+            where: {
+                sltsStatus: { in: ['INSTALL_CLOSED', 'COMPLETED'] }, completedDate: null, statusDate: { not: null },
+                OR: [{ portalStatus: null }, { portalStatus: { in: ['INSTALL_CLOSED', 'COMPLETED'] } }],
+                NOT: { hoPatStatus: { in: [...HO_PAT_PASSED] } },
+            },
             select: { id: true, soNum: true, opmcId: true, sltsStatus: true, statusDate: true },
             take: SELF_HEAL_BATCH,
         });

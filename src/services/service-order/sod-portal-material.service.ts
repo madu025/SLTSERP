@@ -10,6 +10,7 @@ import {
 import { SODPortalDeviationService } from './sod-portal-deviation.service';
 import { sltApiService } from '@/services/slt/slt-api.service';
 import { getSriLankaDayKey } from '@/lib/timezone';
+import { datesFromPortalLog } from '@/lib/sod-dates';
 
 /** One page takes 3-36 s. A pass stops starting reads here, before the next 10 minute run; the rest wait for it. */
 const PASS_BUDGET_MS = 8 * 60 * 1000;
@@ -64,8 +65,23 @@ export class SODPortalMaterialService {
         await prisma.sodPortalMaterial.upsert({ where: { serviceOrderId }, create: { serviceOrderId, ...data }, update: data });
         // The list before is never lost: every change adds a version
         if (!unchanged) await prisma.sodPortalMaterialVersion.create({ data: { serviceOrderId, items: data.items, readAt: now } });
-        await this.recordSkippedInstallClose(order, page.log);
+        if (!order.completedDate) await this.recordDatesFromLog(order, page.log);
+        else await this.recordSkippedInstallClose(order, page.log);
         return { items: page.items.length };
+    }
+
+    /** A finished order the sync could not date (the portal lists showed only a PAT date) gets both dates from its log. */
+    private static async recordDatesFromLog(order: { id: string; sltsStatus: string | null }, log: PortalLogEntry[]) {
+        if (order.sltsStatus !== 'INSTALL_CLOSED' && order.sltsStatus !== 'COMPLETED') return;
+        const dates = datesFromPortalLog(log, (v) => sltApiService.parseStatusDate(v));
+        if (!dates) return;
+        await prisma.$transaction([
+            prisma.serviceOrderStatusHistory.createMany({ data: [
+                { serviceOrderId: order.id, status: 'INSTALL_CLOSED', statusDate: dates.installClosed },
+                { serviceOrderId: order.id, status: 'COMPLETED', statusDate: dates.completed },
+            ] }),
+            prisma.serviceOrder.update({ where: { id: order.id }, data: { installClosedAt: dates.installClosed, completedDate: dates.completed }, select: { id: true } }),
+        ]);
     }
 
     /**

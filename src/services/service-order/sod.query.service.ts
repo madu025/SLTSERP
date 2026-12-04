@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma';
-import { PAST_INSTALL_CLOSE } from '@/lib/sod-portal-status';
+import { HO_PAT_PASSED, PAST_INSTALL_CLOSE } from '@/lib/sod-portal-status';
+import { billedIn, installClosedIn } from '@/lib/billing-date';
 import { Prisma, ServiceOrderStatus } from '@prisma/client';
 import { GetServiceOrdersParams } from '@/types/service-order/sod-sync.types';
 import { SOD_QUERY_COMPLETION_STATUSES, SOD_EXCLUDED_FROM_PENDING, SOD_PENDING_DEFAULT_STATUSES } from '@/lib/constants/sod-constants';
@@ -130,15 +131,12 @@ export class SODQueryService {
                     isInvoicable: true
                 });
             } else if (filter === 'completed') {
-                // Domain rule: the completed page buckets STRICTLY by completedDate.
-                // A row belongs only to the month in which it actually completed.
+                // Domain rule (owner, 4 Dec 2026): a completed order belongs to the month of its install close (the billing date).
                 // statusDate/updatedAt fallbacks pulled rows whose completion month
                 // was unknown into the wrong page — removed.
                 // Rows with completedDate = null are enriched by completed-sod-sync
                 // (portal CON_STATUS_DATE) and appear once a true date exists.
-                andFilters.push({
-                    completedDate: { gte: startDate, lt: nextMonth }
-                });
+                andFilters.push(billedIn({ gte: startDate, lt: nextMonth }));
             } else if (filter === 'return' || filter === 'disappeared') {
                 // A return belongs to the month it really happened (returnedAt). completedDate is cleared and statusDate is the
                 // portal's last-touch date for a RETURN, so they only serve rows that have no returnedAt.
@@ -161,13 +159,7 @@ export class SODQueryService {
                     ]
                 });
             } else if (filter === 'install_closed') {
-                andFilters.push({
-                    OR: [
-                        { installClosedAt: { gte: startDate, lt: nextMonth } },
-                        { installClosedAt: null, completedDate: { gte: startDate, lt: nextMonth } },
-                        { installClosedAt: null, statusDate: { gte: startDate, lt: nextMonth } }
-                    ]
-                });
+                andFilters.push(installClosedIn({ gte: startDate, lt: nextMonth }));
             } else {
                 andFilters.push({ createdAt: { gte: startDate, lt: nextMonth } });
             }
@@ -203,8 +195,9 @@ export class SODQueryService {
                 });
             }
         } else if (filter === 'install_closed') {
-            // orders the portal has moved on are on the Completed page; the ERP status itself is not changed
+            // orders the portal has moved on, or whose HO PAT has passed, are on the Completed page; the ERP status itself is not changed
             andFilters.push({ OR: [{ portalStatus: null }, { portalStatus: { notIn: [...PAST_INSTALL_CLOSE] } }] });
+            andFilters.push({ OR: [{ hoPatStatus: null }, { hoPatStatus: { notIn: [...HO_PAT_PASSED] } }] });
             andFilters.push({
                 OR: [
                     { status: ServiceOrderStatus.INSTALL_CLOSED },

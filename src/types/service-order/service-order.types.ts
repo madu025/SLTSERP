@@ -60,6 +60,7 @@ export interface ServiceOrder {
     portalSearchStatus?: string | null;
     /** The new SO number that replaced this order (same connection), when there is one. */
     installClosedAt?: string | Date | null;
+    portalCompletedAt?: string | Date | null;
     portalStatus?: string | null;
     portalStatusAt?: string | Date | null;
     replacedBy?: { soNum: string; sltsStatus: string } | null;

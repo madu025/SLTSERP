@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PAST_INSTALL_CLOSE, hoApprovedRows, portalStatusRows } from '../../src/lib/sod-portal-status';
+import { HO_PAT_PASSED, PAST_INSTALL_CLOSE, hoApprovedRows, portalStatusRows } from '../../src/lib/sod-portal-status';
+import { installClosedIn } from '../../src/lib/billing-date';
+import { readFileSync } from 'node:fs';
 
 const parse = (v: string) => new Date(v);
 
@@ -26,4 +28,19 @@ test('only PAT_PASSED rows of the approved list count as an HO pass', () => {
         { SO_NUM: 'C', CON_STATUS: 'PAT_PASSED', CON_STATUS_DATE: '' },
     ], parse);
     assert.deepEqual(rows.map((r) => r.soNum), ['A']);
+});
+
+test('the Install Closed month filter uses the status date only for an order with no other date', () => {
+    const range = { gte: new Date('2026-07-01T00:00:00+05:30'), lt: new Date('2026-08-01T00:00:00+05:30') };
+    assert.deepEqual(installClosedIn(range).OR, [
+        { installClosedAt: range },
+        { installClosedAt: null, completedDate: range },
+        { installClosedAt: null, completedDate: null, statusDate: range },
+    ]);
+});
+
+test('an order whose HO PAT passed is not on the Install Closed list', () => {
+    assert.deepEqual([...HO_PAT_PASSED], ['PAT_PASSED', 'PASSED']);
+    const query = readFileSync('src/services/service-order/sod.query.service.ts', 'utf8');
+    assert.match(query, /hoPatStatus: \{ notIn: \[\.\.\.HO_PAT_PASSED\] \}/);
 });

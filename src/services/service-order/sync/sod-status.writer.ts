@@ -46,6 +46,8 @@ export interface StatusWriteIntent {
     status?: string | null;
     /** Dates arrive as Date or ISO string depending on caller (feed vs prepared update payload). */
     completedDate?: Date | string | null;
+    /** The portal gave no date for the work (only a PAT date): the completed date stays empty until the portal log is read. */
+    completionDateUnknown?: boolean;
     returnReason?: string | null;
     /** The real return moment, when the caller knows it (the i-Shamp row of a closed return). Default: now, or the date a person typed. */
     returnedAt?: Date | string | null;
@@ -80,6 +82,7 @@ const MINIMAL_SOD_SELECT = {
     sltsStatus: true,
     statusDate: true,
     completedDate: true,
+    installClosedAt: true,
     returnReason: true,
 } as const;
 
@@ -92,6 +95,7 @@ interface StatusRow {
     sltsStatus: string | null;
     statusDate: Date | null;
     completedDate: Date | null;
+    installClosedAt?: Date | null;
     returnReason: string | null;
 }
 
@@ -194,7 +198,7 @@ export async function applySodStatus(input: {
 
     // The completion date is part of the identity of a completion write: a row that is already
     // COMPLETED but has no completedDate must still be written, so it forces the transition.
-    const wantsCompletedDate = isTerminalIncoming && !(asTime(storedDate) !== null && asTime(requestedCompleted) === asTime(storedDate));
+    const wantsCompletedDate = isTerminalIncoming && !next.completionDateUnknown && !(asTime(storedDate) !== null && asTime(requestedCompleted) === asTime(storedDate));
     const forcesChange = wantsCompletedDate
         || (next.returnReason !== undefined && next.returnReason !== stored.returnReason);
 
@@ -275,8 +279,11 @@ export async function applySodStatus(input: {
     if (next.status !== undefined && next.status) data.status = next.status as ServiceOrderStatus;
 
     if (isTerminalIncoming) {
-        const completed = requestedCompleted ?? anchorDate ?? storedDate ?? new Date();
+        const completed = next.completionDateUnknown ? storedDate : requestedCompleted ?? anchorDate ?? storedDate ?? new Date();
         if (asTime(storedDate) !== asTime(completed)) data.completedDate = completed;
+        // The install close keeps its own date: portal completion moves completedDate later.
+        if (incoming === SodStatus.INSTALL_CLOSED && !stored.installClosedAt && completed) data.installClosedAt = completed;
+        if (incoming === SodStatus.COMPLETED && stored.sltsStatus === SodStatus.INSTALL_CLOSED && !stored.installClosedAt && storedDate) data.installClosedAt = storedDate;
         // Terminal completion (INSTALL_CLOSED / COMPLETED) cannot hold a return/delay reason
         if (next.returnReason === undefined && stored.returnReason) {
             data.returnReason = null;
@@ -284,6 +291,7 @@ export async function applySodStatus(input: {
     } else if (incoming === SodStatus.RETURN) {
         // A returned connection did not complete: stale completion data would be billed.
         if (storedDate) data.completedDate = null;
+        if (stored.installClosedAt) data.installClosedAt = null;
         // The return date lives in returnedAt: completedDate is cleared above and statusDate follows the portal's last touch (the
         // sweep rewrites it every pass). Set once, on the move into RETURN: the caller's moment, else the date a person typed,
         // else now (the sweep learns of a return within minutes).

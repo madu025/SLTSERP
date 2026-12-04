@@ -6,6 +6,9 @@ export const PAST_INSTALL_CLOSE: readonly string[] = [
     'COMPLETED', 'PAT_OPMC_PASSED', 'PAT_PASSED', 'PAT_CORRECTED', 'OPMC_PAT_SKIP', 'PAT_OPMC_REJECTED', 'PAT_REJECTED',
 ];
 
+/** An order with one of these HO PAT results has left install close, whether or not its portal status was read. */
+export const HO_PAT_PASSED = ['PAT_PASSED', 'PASSED'] as const;
+
 const LABELS: Record<string, string> = {
     INSTALL_CLOSED: 'Install closed',
     COMPLETED: 'Completed',

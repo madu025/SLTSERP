@@ -1,5 +1,6 @@
 import { patFieldsFromCompletedFeed } from '@/lib/sod-pat-from-feed';
 import { hoApprovedRows, portalStatusRows } from '@/lib/sod-portal-status';
+import { onPortalCompleted, portalWorkDate } from '@/lib/sod-dates';
 import { SODPortalStatusService } from './sod-portal-status.service';
 import { portalCompletedAtFromRow } from '@/lib/sod-portal-completed';
 import { prisma } from '@/lib/prisma';
@@ -102,6 +103,13 @@ export class CompletedSODSyncService {
                     });
                     const uniqueResults = Array.from(uniqueCompletedMap.values());
 
+                    // The approved row of an order replaces its completed row above; the work date comes only from a row that dates the work.
+                    const workDates = new Map<string, Date>();
+                    for (const r of allResults) {
+                        const at = portalWorkDate(r, (v) => sltApiService.parseStatusDate(v));
+                        if (r.SO_NUM && at) workDates.set(r.SO_NUM, at);
+                    }
+
                     console.log(`[COMPLETED-SOD-SYNC] [DEBUG] 📡 Found ${uniqueResults.length} unique completed records for ${opmc.rtom}`);
 
                     // Batch query matching local service orders to resolve N+1 issue
@@ -162,7 +170,9 @@ export class CompletedSODSyncService {
                                 !localSODs[0].completedDate ||
                                 (localSODs[0].receivedDate && Math.abs(localSODs[0].completedDate.getTime() - localSODs[0].receivedDate.getTime()) < 1000)
                             );
-                            const rawCompletedDate = sltApiService.parseStatusDate(sltData.CON_STATUS_DATE) || new Date();
+                            const portalDate = sltApiService.parseStatusDate(sltData.CON_STATUS_DATE) || new Date();
+                            const workDate = workDates.get(sltData.SO_NUM) ?? null;
+                            const rawCompletedDate = workDate ?? portalDate;
                             // For returned SODs that are re-completed, CON_STATUS_DATE might be the original date
                             // Use receivedDate (reactivation date) if it's later than CON_STATUS_DATE
                             // The portal's own status date, also when the order turns INSTALL_CLOSED here only now (a late sync or a
@@ -249,7 +259,8 @@ export class CompletedSODSyncService {
                                             next: {
                                                 sltsStatus: effectiveSltsStatus,
                                                 status: effectiveLegacyStatus,
-                                                completedDate: isCompletionStatus ? completedDate : localSOD.completedDate,
+                                                completedDate: isCompletionStatus && workDate ? completedDate : localSOD.completedDate,
+                                                completionDateUnknown: !workDate,
                                             },
                                             anchor: completedDate,
                                             actor: 'PORTAL_COMPLETED',
@@ -324,7 +335,9 @@ export class CompletedSODSyncService {
                                     // Only a COMPLETED row carries that date: a later PAT row restates CON_STATUS_DATE as the PAT date.
                                     const portalCompletedAt = portalCompletedAtFromRow(sltData.CON_STATUS, sltData.CON_STATUS_DATE);
                                     if (portalCompletedAt && !localSOD.portalCompletedAt) {
-                                        await prisma.serviceOrder.update({ where: { id: localSOD.id }, data: { portalCompletedAt }, select: { id: true } });
+                                        const current = await prisma.serviceOrder.findUnique({ where: { id: localSOD.id }, select: { sltsStatus: true, completedDate: true, installClosedAt: true } });
+                                        const dates = current ? onPortalCompleted(current, portalCompletedAt) : null;
+                                        await prisma.serviceOrder.update({ where: { id: localSOD.id }, data: { portalCompletedAt, ...dates }, select: { id: true } });
                                     }
 
                                     // PAT moves on in the portal while an order keeps its (terminal) status here: PAT_OPMC_PASSED passes the OPMC PAT, and
@@ -370,7 +383,7 @@ export class CompletedSODSyncService {
                                     // the event once, dated with the real completion date. The
                                     // findFirst guard also skips rows whose status change already
                                     // wrote the event via the lifecycle path.
-                                    if (localSOD.sltsStatus === effectiveSltsStatus && !localSOD.completedDate && completedDate) {
+                                    if (localSOD.sltsStatus === effectiveSltsStatus && !localSOD.completedDate && workDate) {
                                         const existingEvent = await prisma.serviceOrderStatusHistory.findFirst({
                                             where: { serviceOrderId: localSOD.id, status: effectiveSltsStatus }
                                         });
@@ -446,7 +459,7 @@ export class CompletedSODSyncService {
                                     // closure instant (see receiptDate above).
                                     receivedDate: receiptDate,
                                     statusDate: completedDate,
-                                    completedDate: isCompletionStatus ? completedDate : null,
+                                    completedDate: isCompletionStatus && workDate ? completedDate : null,
                                     portalCompletedAt: portalCompletedAtFromRow(sltData.CON_STATUS, sltData.CON_STATUS_DATE),
 
                                     // Other

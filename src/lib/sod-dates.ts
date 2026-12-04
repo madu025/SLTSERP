@@ -1,0 +1,57 @@
+/**
+ * The two dates of a finished order: installClosedAt (the work, billing month) and completedDate (portal Completed).
+ * A PAT date is neither of them.
+ */
+import { dropWireEnteredAt, type PortalLogEntry } from '@/lib/portal-material';
+
+const WORK_STATUSES = ['COMPLETED', 'INSTALL_CLOSED'];
+
+/** The date a portal list row gives for the work, or null when the row's date belongs to a later (PAT) step. */
+export function portalWorkDate(
+    row: { CON_STATUS?: string | null; CON_STATUS_DATE?: string | null },
+    parse: (value: string) => Date | null | undefined,
+): Date | null {
+    if (!WORK_STATUSES.includes(String(row.CON_STATUS ?? '').trim().toUpperCase()) || !row.CON_STATUS_DATE) return null;
+    const at = parse(row.CON_STATUS_DATE);
+    return at && !Number.isNaN(at.getTime()) ? at : null;
+}
+
+/** Both dates from the order's portal log; null when the log has no completion line. */
+export function datesFromPortalLog(
+    log: PortalLogEntry[],
+    parse: (value: string) => Date | null | undefined = (v) => new Date(v),
+): { completed: Date; installClosed: Date } | null {
+    const completions = log
+        .filter((e) => /^Service Order Completed(?![\w-])/.test(e.message))
+        .map((e) => parse(e.at))
+        .filter((at): at is Date => !!at && !Number.isNaN(at.getTime()))
+        .sort((a, b) => a.getTime() - b.getTime());
+    const completed = completions[0];
+    if (!completed) return null;
+    const wireAt = dropWireEnteredAt(log);
+    const wire = wireAt ? parse(wireAt) : null;
+    return { completed, installClosed: wire && wire <= completed ? wire : completed };
+}
+
+/** What changes when the portal completes an order the ERP holds as install closed; null when nothing should. */
+export function onPortalCompleted(
+    order: { sltsStatus: string | null; completedDate: Date | null; installClosedAt: Date | null },
+    portalCompletedAt: Date,
+): { installClosedAt: Date; completedDate: Date } | null {
+    const installClosedAt = order.installClosedAt ?? order.completedDate;
+    if (order.sltsStatus !== 'INSTALL_CLOSED' || !installClosedAt || portalCompletedAt < installClosedAt) return null;
+    return { installClosedAt, completedDate: portalCompletedAt };
+}
+
+/**
+ * The Completed Date column: the portal's completion when it was read. An order still INSTALL_CLOSED here holds its install
+ * close in completedDate, so that is not shown as a completion.
+ */
+export function shownCompletedDate(order: {
+    sltsStatus?: string | null; completedDate?: Date | string | null; installClosedAt?: Date | string | null; portalCompletedAt?: Date | string | null;
+}): Date | string | null {
+    if (order.portalCompletedAt) return order.portalCompletedAt;
+    if (order.sltsStatus === 'COMPLETED') return order.completedDate ?? null;
+    const movedOn = !!order.installClosedAt && !!order.completedDate && new Date(order.completedDate) > new Date(order.installClosedAt);
+    return movedOn ? order.completedDate ?? null : null;
+}

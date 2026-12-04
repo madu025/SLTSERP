@@ -43,6 +43,7 @@ export interface SodDayActivitySource {
   hoPatStatus?: string | null;
   sltsPatStatus?: string | null;
   statusHistory: { status: string; statusDate: Date | string | null }[];
+  installClosedAt?: Date | null;
   /** Contractor team resolved inside the ERP - proof the ERP tracked the work. */
   teamId?: string | null;
   /** Material issue rows captured in the ERP for this SOD (same shape the material rules read). */
@@ -204,7 +205,7 @@ export function classifySodDayActivity(order: SodDayActivitySource, window: SodD
     terminalGateOpen &&
     closureObserved &&
     (hasEventInWindow(closureEvidenceHistory, 'INSTALL_CLOSED', window) ||
-      inWindow(order.completedDate, window) ||
+      inWindow(order.installClosedAt ?? order.completedDate, window) ||
       (!order.completedDate && inWindow(order.statusDate, window)));
 
   const completedToday =

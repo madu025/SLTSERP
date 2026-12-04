@@ -855,6 +855,7 @@ export class ReportService {
       statusDate: true,
       receivedDate: true,
       completedDate: true,
+      installClosedAt: true,
       portalCompletedAt: true,
       returnedAt: true,
       opmcPatStatus: true,

@@ -1,6 +1,7 @@
 "use client";
 
 import { PAST_INSTALL_CLOSE, portalStatusLabel } from "@/lib/sod-portal-status";
+import { shownCompletedDate } from "@/lib/sod-dates";
 import React, { useState, useMemo, useSyncExternalStore } from "react";
 import { ServiceOrder } from "@/types/service-order";
 import { Contractor } from "@/types/service-order/order-action.types";
@@ -633,6 +634,9 @@ export function SODSheetTable(props: SODSheetTableProps) {
                         {/* Dynamic columns based on filterType */}
                         {filterType === "completed" || filterType === "install_closed" ? (
                             <>
+                                {filterType === "completed" && (
+                                <th className="w-[110px] px-2 py-1.5 border-r border-border/20 align-top" title="The date the order is billed by; the month filter uses it">Install Closed Date</th>
+                                )}
                                 {isColumnVisible('completedDate') && (
                                 <th className="w-[110px] px-2 py-1.5 border-r border-border/20 text-emerald-450 dark:text-emerald-400">
                                     <div className="flex flex-col gap-1">
@@ -1223,14 +1227,17 @@ Received ${fmtColomboDate(order.receivedDate)}` : ""}`
                                 {/* COMPLETED & INSTALL CLOSED VIEW */}
                                 {(filterType === "completed" || filterType === "install_closed") && (
                                     <>
+                                        {filterType === "completed" && (
+                                        <td className="px-2 border-r border-border/15 text-[10px] font-bold text-slate-800 dark:text-slate-200 font-mono">
+                                            {order.installClosedAt || order.completedDate ? fmtColomboDate(order.installClosedAt ?? order.completedDate) : "-"}
+                                        </td>
+                                        )}
                                         {isColumnVisible('completedDate') && (
                                         <td className="px-2 border-r border-border/15 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 font-mono">
-                                            {filterType === "install_closed" && order.installClosedAt
-                                                ? fmtColomboDate(order.installClosedAt)
-                                                : order.completedDate 
-                                                ? fmtColomboDate(order.completedDate)
-                                                : order.statusDate
-                                                    ? fmtColomboDate(order.statusDate)
+                                            {filterType === "completed"
+                                                ? (shownCompletedDate(order) ? fmtColomboDate(shownCompletedDate(order)) : "-")
+                                                : order.installClosedAt || order.completedDate || order.statusDate
+                                                    ? fmtColomboDate(order.installClosedAt || order.completedDate || order.statusDate)
                                                     : "-"
                                             }
                                         </td>
