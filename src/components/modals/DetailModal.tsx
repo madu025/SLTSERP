@@ -1,5 +1,6 @@
 "use client";
 
+import { portalStatusLabel } from "@/lib/sod-portal-status";
 import React, { useState, useEffect } from 'react';
 import {
     Dialog,
@@ -165,6 +166,7 @@ ${history.length ? `<h2>Work History</h2><table><tr><th>Status</th><th>Date</th>
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                                 <DetailItem icon={<Info className="w-3.5 h-3.5" />} label="SO Number" value={coreOrder?.soNum} isMono />
                                 <DetailItem icon={<CheckCircle2 className="w-3.5 h-3.5" />} label="SLTS Status" value={coreOrder?.sltsStatus} isBold />
+                                <DetailItem icon={<CheckCircle2 className="w-3.5 h-3.5" />} label="SLT Portal Status" value={coreOrder?.portalStatus ? `${portalStatusLabel(coreOrder.portalStatus)}${coreOrder.portalStatusAt ? ` (${new Date(coreOrder.portalStatusAt).toLocaleDateString()})` : ''}` : '-'} isBold />
                                 {(coreOrder?.returnReason || selectedOrder?.returnReason) && (
                                     <DetailItem icon={<RotateCcw className="w-3.5 h-3.5" />} label="Return Reason / Last Return" value={coreOrder?.returnReason || selectedOrder?.returnReason || null} isBold />
                                 )}

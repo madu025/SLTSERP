@@ -1,5 +1,6 @@
 "use client";
 
+import { PAST_INSTALL_CLOSE, portalStatusLabel } from "@/lib/sod-portal-status";
 import React, { useState, useMemo, useSyncExternalStore } from "react";
 import { ServiceOrder } from "@/types/service-order";
 import { Contractor } from "@/types/service-order/order-action.types";
@@ -1132,6 +1133,14 @@ Received ${fmtColomboDate(order.receivedDate)}` : ""}`
                                                     title="Entered by hand, not received from the SLT portal"
                                                 >
                                                     MANUAL
+                                                </span>
+                                            )}
+                                            {order.portalStatus && PAST_INSTALL_CLOSE.includes(order.portalStatus) && (
+                                                <span
+                                                    className="px-1.5 py-0.5 text-[8px] font-black uppercase rounded-md border border-slate-600 bg-slate-100 text-slate-900 shrink-0 whitespace-nowrap cursor-help"
+                                                    title={`SLT portal: ${portalStatusLabel(order.portalStatus)}${order.portalStatusAt ? `, ${new Date(order.portalStatusAt).toLocaleDateString("en-GB")}` : ""}`}
+                                                >
+                                                    {portalStatusLabel(order.portalStatus)}
                                                 </span>
                                             )}
                                             {order.replacedBy && (

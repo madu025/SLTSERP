@@ -84,6 +84,9 @@ model ServiceOrder {
   /// When SLT completed the order in the portal (first CON_STATUS COMPLETED seen by the completed sync). The ERP status
   /// stays INSTALL_CLOSED; the daily report counts its Completed column by this date.
   portalCompletedAt    DateTime?
+  /// Where the order is on the SLT portal now (completed and approved lists). The ERP status is not changed by it.
+  portalStatus         String?
+  portalStatusAt       DateTime?
   /// The real moment the order became RETURN (set once on the move into RETURN, cleared when it is reopened). The Return list and the
   /// daily report use it; completedDate is cleared and statusDate is the portal last-touch date for a RETURN.
   returnedAt           DateTime?

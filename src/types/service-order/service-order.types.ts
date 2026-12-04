@@ -59,6 +59,8 @@ export interface ServiceOrder {
     portalMissingSince?: string | null;
     portalSearchStatus?: string | null;
     /** The new SO number that replaced this order (same connection), when there is one. */
+    portalStatus?: string | null;
+    portalStatusAt?: string | Date | null;
     replacedBy?: { soNum: string; sltsStatus: string } | null;
     /** The earlier SO number this order replaced. */
     replaces?: string | null;

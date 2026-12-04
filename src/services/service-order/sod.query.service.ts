@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { PAST_INSTALL_CLOSE } from '@/lib/sod-portal-status';
 import { Prisma, ServiceOrderStatus } from '@prisma/client';
 import { GetServiceOrdersParams } from '@/types/service-order/sod-sync.types';
 import { SOD_QUERY_COMPLETION_STATUSES, SOD_EXCLUDED_FROM_PENDING, SOD_PENDING_DEFAULT_STATUSES } from '@/lib/constants/sod-constants';
@@ -201,6 +202,8 @@ export class SODQueryService {
                 });
             }
         } else if (filter === 'install_closed') {
+            // orders the portal has moved on are on the Completed page; the ERP status itself is not changed
+            andFilters.push({ OR: [{ portalStatus: null }, { portalStatus: { notIn: [...PAST_INSTALL_CLOSE] } }] });
             andFilters.push({
                 OR: [
                     { status: ServiceOrderStatus.INSTALL_CLOSED },
@@ -383,6 +386,8 @@ export class SODQueryService {
             (prisma.serviceOrder as unknown as { findMany: (args: unknown) => Promise<ServiceOrderItemWithIptv[]> }).findMany({
                 where: whereClause,
                 select: {
+                    portalStatus: true,
+                    portalStatusAt: true,
                     id: true,
                     soNum: true,
                     voiceNumber: true,

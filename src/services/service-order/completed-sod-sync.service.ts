@@ -1,4 +1,6 @@
 import { patFieldsFromCompletedFeed } from '@/lib/sod-pat-from-feed';
+import { portalStatusRows } from '@/lib/sod-portal-status';
+import { SODPortalStatusService } from './sod-portal-status.service';
 import { portalCompletedAtFromRow } from '@/lib/sod-portal-completed';
 import { prisma } from '@/lib/prisma';
 import { Prisma } from '@prisma/client';
@@ -11,6 +13,9 @@ import { isTerminalSltsStatus } from '@/lib/constants/sod-status-policy';
 import { SyncAuditService, tickWindow, COMPLETED_SYNC_EVERY_MS } from './sync/sync-audit.service';
 import { emptySyncCounters } from './sync/types';
 import { safe } from '@/utils/safe-await.util';
+
+/** Set after the one run that read the portal status of every order closed since November 2026. */
+const PORTAL_STATUS_BACKFILL_KEY = 'PORTAL_STATUS_BACKFILL';
 
 export class CompletedSODSyncService {
     /**
@@ -47,6 +52,10 @@ export class CompletedSODSyncService {
         if (customStartDate) {
             startDate = customStartDate;
             endDate = customEndDate || format(endOfMonth(today), 'yyyy-MM-dd');
+        } else if (!(await prisma.systemSetting.findUnique({ where: { key: PORTAL_STATUS_BACKFILL_KEY } }))) {
+            // Once: the portal status of the orders closed since November 2026
+            startDate = '2026-11-01';
+            endDate = format(endOfMonth(today), 'yyyy-MM-dd');
         } else {
             // Every run reads the portal status changes of the last 5 days. Once a night (the first run after 00:00 on the
             // server clock) it reads the last 45 days, so a status the portal dates back, also into the previous month, is
@@ -500,6 +509,9 @@ export class CompletedSODSyncService {
                             errors.push(`Batch Insert for OPMC ${opmc.name} failed: ${(batchErr as Error).message}`);
                         }
                     }
+
+                    // after the inserts, so a new order gets its portal status too
+                    await SODPortalStatusService.record(portalStatusRows(uniqueResults, (v) => sltApiService.parseStatusDate(v)));
                 } catch (opmcErr) {
                     console.error(`[COMPLETED-SOD-SYNC] [OPMC-ERROR] OPMC ${opmc.name}:`, opmcErr);
                     errors.push(`Processing OPMC ${opmc.name} failed: ${(opmcErr as Error).message}`);
@@ -507,6 +519,10 @@ export class CompletedSODSyncService {
             }
 
             console.log(`[COMPLETED-SOD-SYNC] Completed ${completedCount} SODs from ${checkedCount} SLT records (${blockedByPolicy} policy refusals)`);
+
+            if (startDate <= '2026-11-01' && checkedCount > 0) {
+                await prisma.systemSetting.upsert({ where: { key: PORTAL_STATUS_BACKFILL_KEY }, update: {}, create: { key: PORTAL_STATUS_BACKFILL_KEY, value: { at: new Date().toISOString() } } });
+            }
 
             counters.fetched = checkedCount;
             counters.updated = completedCount - counters.created;
