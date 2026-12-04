@@ -210,7 +210,7 @@ export class SLTPortalAuthService {
             await NotificationService.notifyByAudience({
                 audience: 'ADMINISTRATORS',
                 title: 'SLT portal sign-in failed',
-                message: `${reason} Pages that need a signed-in session cannot be read until this is fixed; the worklist, completed sync and search are not affected. Enter the login on the SLT Portal Login page.`,
+                message: `${reason} Material sync and other reads that need a signed-in session have stopped. The worklist, completed sync and search keep working. Enter the login on the SLT Portal Login page.`,
                 type: 'SYSTEM',
                 priority: 'HIGH',
                 link: '/admin/settings/slt-portal',
