@@ -60,7 +60,6 @@ export default function WipRevenueDashboardPage() {
     const filteredItems = items.filter(item => {
         if (filterStatus === 'COMPLETED') return item.sltsStatus === 'COMPLETED';
         if (filterStatus === 'INSTALL_CLOSED') return item.sltsStatus === 'INSTALL_CLOSED';
-        if (filterStatus === 'INVOICABLE') return item.isInvoicable;
         return true;
     });
 
@@ -96,7 +95,11 @@ export default function WipRevenueDashboardPage() {
                         </div>
 
                         <div className="p-4 bg-blue-50 border border-blue-200 text-blue-900 rounded-xl text-sm font-medium">
-                            WIP revenue and material COGS are posted automatically when a valid SOD is completed. This page is a read-only finance reconciliation view.
+                            WIP is work from install close until the HO PAT passes. Orders with a passed HO PAT are not in these totals: they are listed below as ready to invoice. This page is a read-only finance reconciliation view.
+                        </div>
+
+                        <div className="p-4 bg-emerald-50 border border-emerald-300 text-emerald-950 rounded-xl text-sm font-semibold">
+                            Ready to invoice (HO PAT passed, not invoiced): {(metrics?.readyToInvoiceCount || 0).toLocaleString()} orders, LKR {(metrics?.readyToInvoiceValue || 0).toLocaleString()}
                         </div>
 
                         {snapshotIssues.length > 0 && (
@@ -313,16 +316,6 @@ export default function WipRevenueDashboardPage() {
                                         }`}
                                     >
                                         INSTALL_CLOSED ({metrics?.installClosedCount || 0})
-                                    </button>
-                                    <button
-                                        onClick={() => setFilterStatus('INVOICABLE')}
-                                        className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition ${
-                                            filterStatus === 'INVOICABLE'
-                                                ? 'bg-emerald-600 text-white'
-                                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                                        }`}
-                                    >
-                                        Invoicable Pool ({metrics?.invoicableSodCount || 0})
                                     </button>
                                 </div>
                             </div>

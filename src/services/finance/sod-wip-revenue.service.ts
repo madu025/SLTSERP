@@ -1,11 +1,23 @@
 import { prisma } from '@/lib/prisma';
-import { Prisma } from '@prisma/client';
+import { PatStatusEnum, Prisma, ServiceOrderStatus } from '@prisma/client';
+import { billingDate } from '@/lib/billing-date';
 import { safe } from '@/utils/safe-await.util';
 import { safeJsonParse } from '@/utils/safeJsonParse';
 
 /** Largest job list returned to the browser; totals and breakdowns always cover every order. */
 const MAX_WIP_ITEMS = 2000;
 const MAX_SNAPSHOT_ISSUES = 200;
+/**
+ * WIP is work from install close until the HO PAT passes (owner, 4 Dec 2026). A passed order leaves WIP and is ready for the
+ * SLT invoice; open, PROV_CLOSED, returned and disappeared orders are never in it.
+ */
+const HO_PASSED: PatStatusEnum[] = ['PAT_PASSED', 'PASSED'];
+const FINISHED: ServiceOrderStatus[] = ['INSTALL_CLOSED', 'COMPLETED', 'PAT_OPMC_PASSED', 'PAT_CORRECTED', 'PAT_REJECTED', 'PAT_OPMC_REJECTED'];
+const NEVER_WIP: ServiceOrderStatus[] = ['PROV_CLOSED', 'RETURN', 'DISAPPEARED'];
+const finishedWork: Prisma.ServiceOrderWhereInput[] = [
+    { OR: [{ sltsStatus: { in: ['INSTALL_CLOSED', 'COMPLETED'] } }, { status: { in: FINISHED } }] },
+    { sltsStatus: { notIn: NEVER_WIP } },
+];
 import { UUID } from '@/types/common';
 
 export interface MonthlyWipBuildupItem {
@@ -22,6 +34,9 @@ export interface WipSummaryMetrics {
     invoicablePoolValue: number;
     unbilledSodCount: number;
     invoicableSodCount: number;
+    /** HO PAT passed and not yet invoiced: outside WIP, waiting for the SLT invoice. */
+    readyToInvoiceValue: number;
+    readyToInvoiceCount: number;
     
     // Status Breakdown
     completedSodCount: number;
@@ -141,13 +156,8 @@ export class SODWipRevenueService {
     }> {
         const splitConfig = await this.getPaymentSplitConfig();
 
-        // Accounting Rule: Only physically completed field jobs (COMPLETED, INSTALL_CLOSED, PROV_CLOSED)
-        // qualify for Unbilled WIP Revenue Recognition. Unfinished PENDING/INPROGRESS jobs are excluded.
         const whereClause: Record<string, unknown> = {
-            OR: [
-                { sltsStatus: { in: ['COMPLETED', 'INSTALL_CLOSED', 'PROV_CLOSED'] } },
-                { status: { in: ['COMPLETED', 'INSTALL_CLOSED', 'PAT_OPMC_PASSED', 'PAT_CORRECTED'] } }
-            ],
+            AND: [...finishedWork, { OR: [{ hoPatStatus: null }, { hoPatStatus: { notIn: HO_PASSED } }] }],
             invoiced: { not: true },
             invoiceId: null
         };
@@ -165,6 +175,12 @@ export class SODWipRevenueService {
         } else if (opmcId && opmcId !== 'ALL') {
             whereClause.opmcId = opmcId;
         }
+
+        const ready = await prisma.serviceOrder.aggregate({
+            where: { AND: [...finishedWork], hoPatStatus: { in: HO_PASSED }, invoiced: false, invoiceId: null, ...(whereClause.opmcId ? { opmcId: whereClause.opmcId as string | { in: string[] } } : {}) },
+            _count: { _all: true },
+            _sum: { revenueAmount: true },
+        });
 
         // Orders without both persisted financial snapshots cannot be reported. They are counted (and a sample listed)
         // instead of being loaded and returned one by one: tens of thousands of them made this call time out.
@@ -185,6 +201,7 @@ export class SODWipRevenueService {
                 opmcId: true,
                 receivedDate: true,
                 completedDate: true,
+                installClosedAt: true,
                 createdAt: true,
                 revenueAmount: true,
                 contractorAmount: true,
@@ -207,8 +224,9 @@ export class SODWipRevenueService {
             SELECT u."serviceOrderId" AS id, SUM(u."quantity" * COALESCE(u."costPrice", 0))::float8 AS cost
             FROM "SODMaterialUsage" u
             JOIN "ServiceOrder" s ON s."id" = u."serviceOrderId"
-            WHERE (s."sltsStatus" IN ('COMPLETED', 'INSTALL_CLOSED', 'PROV_CLOSED')
-                   OR s."status" IN ('COMPLETED', 'INSTALL_CLOSED', 'PAT_OPMC_PASSED', 'PAT_CORRECTED'))
+            WHERE (s."sltsStatus"::text IN ('INSTALL_CLOSED', 'COMPLETED') OR s."status"::text = ANY(${FINISHED}::text[]))
+              AND s."sltsStatus"::text <> ALL(${NEVER_WIP}::text[])
+              AND (s."hoPatStatus" IS NULL OR s."hoPatStatus"::text <> ALL(${HO_PASSED}::text[]))
               AND s."invoiced" IS DISTINCT FROM TRUE
               AND s."invoiceId" IS NULL
               ${opmcSql}
@@ -289,7 +307,7 @@ export class SODWipRevenueService {
             }
 
             // Monthly Buildup Trend
-            const refDate = order.completedDate || order.receivedDate || order.createdAt;
+            const refDate = billingDate(order) || order.receivedDate || order.createdAt;
             const monthKey = new Date(refDate).toISOString().slice(0, 7); // YYYY-MM
             const existingMonth = monthlyBuildupMap.get(monthKey) || { wipRevenue: 0, contractorCost: 0, materialCogs: 0, count: 0 };
             existingMonth.wipRevenue += accruedRevenue;
@@ -417,6 +435,8 @@ export class SODWipRevenueService {
             invoicablePoolValue,
             unbilledSodCount: unbilledCount,
             invoicableSodCount,
+            readyToInvoiceValue: Number(ready._sum.revenueAmount ?? 0),
+            readyToInvoiceCount: ready._count._all,
             completedSodCount,
             completedSodValue,
             installClosedCount,
