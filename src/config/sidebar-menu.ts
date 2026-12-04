@@ -1234,11 +1234,6 @@ export const SIDEBAR_MENU: MenuItem[] = [
                 title: 'SOD Import',
                 path: '/service-orders/import',
                 icon: Upload,
-            },
-            {
-                title: 'Bridge Monitor',
-                path: '/admin/test-extension',
-                icon: Terminal,
             }
         ]
     },

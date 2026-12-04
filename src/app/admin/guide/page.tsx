@@ -449,8 +449,6 @@ export default function AdminGuidePage() {
                 'එකම Stock එක දෙපාරක් කැපීම වැළකීම.'
             ],
             tags: ['idempotency', 'double billing', 'duplicate request', 'network timeout'],
-            actionRoute: '/admin/test-extension',
-            actionLabel: 'Diagnostics Monitor'
         },
 
         // CATEGORY 7: Settings & SMTP Integration

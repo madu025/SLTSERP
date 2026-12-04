@@ -51,7 +51,7 @@ test('rule 3: contractors land on the contractor portal, store people on the inv
 });
 
 /** Pages that anybody may open, with or without a session: sign-in, one-time links, public notices. Every other page needs a page rule. */
-const PUBLIC_PAGES = new Set(['/', '/login', '/forgot-password', '/privacy', '/extension-download', '/approvals/action', '/public/device-audit']);
+const PUBLIC_PAGES = new Set(['/', '/login', '/forgot-password', '/privacy', '/approvals/action', '/public/device-audit']);
 const isPublicPage = (url: string) => PUBLIC_PAGES.has(url) || /^\/(contractor-registration|contractor-upload|team-upload|public)\//.test(url);
 
 test('rule 4: every page that is not public has a page rule (a capability), so a signed-in user without it is turned away', () => {

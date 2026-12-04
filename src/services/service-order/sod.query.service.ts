@@ -535,12 +535,6 @@ export class SODQueryService {
                 : Promise.resolve(null)
         ]);
 
-        const bridgeLogs = await prisma.extensionRawData.findMany({
-            where: { soNum: { in: items.map(i => i.soNum).filter(Boolean) as string[] } },
-            select: { soNum: true }
-        });
-        const bridgeLogSet = new Set(bridgeLogs.map(l => l.soNum));
-
         // Pending / Disappeared lists: say when an order's SO number was replaced by a new one for the same connection
         const replacedBy = new Map<string, { soNum: string; sltsStatus: string }>();
         const replaces = new Map<string, string>();
@@ -572,7 +566,6 @@ export class SODQueryService {
             // The Return Date column reads completedDate: for a return it shows the real return moment (completedDate is cleared for a
             // RETURN by the status writer, so most returns had none).
             ...(filter === 'return' && item.sltsStatus === 'RETURN' ? { completedDate: item.returnedAt ?? item.completedDate ?? item.statusDate } : {}),
-            hasBridgeLog: item.soNum ? bridgeLogSet.has(item.soNum) : false,
             materialLines: item._count?.materialUsage ?? 0,
             replacedBy: item.soNum ? replacedBy.get(item.soNum) ?? null : null,
             replaces: item.soNum ? replaces.get(item.soNum) ?? null : null,
@@ -727,16 +720,6 @@ export class SODQueryService {
         }
 
         return null;
-    }
-
-    /**
-     * Get first extension raw data record by soNum
-     */
-    static async getExtensionRawData(soNum: string) {
-        return await prisma.extensionRawData.findFirst({
-            where: { soNum: soNum.trim().toUpperCase() },
-            orderBy: { createdAt: 'desc' }
-        });
     }
 
     /**

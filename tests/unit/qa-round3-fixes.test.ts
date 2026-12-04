@@ -42,7 +42,7 @@ test('SF audit config is guarded by finance.audit', () => {
 });
 
 test('extension bridge routes need the extension key or a session', () => {
-  for (const f of ['src/app/api/service-orders/bridge-sync/route.ts', 'src/app/api/service-orders/bridge-data/[soNum]/route.ts', 'src/app/api/invoices/slt-registry/route.ts']) {
+  for (const f of ['src/app/api/invoices/slt-registry/route.ts']) {
     assert.match(src(f), /requireExtensionOrSession/);
   }
 });

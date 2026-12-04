@@ -91,24 +91,6 @@ export const serviceOrderCreateSchema = z.object({
     address: z.string().optional().nullable(),
     contractorId: z.string().min(1).optional().nullable(),
 });
-export const bridgeSyncSchema = z.object({
-    soNum: z.string().min(1, "Service Order Number is required"),
-    allTabs: z.record(z.string(), z.any()).optional(),
-    teamDetails: z.record(z.string(), z.any()).optional(),
-    materialDetails: z.array(z.object({
-        TYPE: z.string().optional(),
-        CODE: z.string().optional(),
-        NAME: z.string().optional(),
-        QTY: z.string().optional(),
-        qty: z.union([z.string(), z.number()]).optional(),
-        SERIAL: z.string().optional(),
-        RAW: z.record(z.string(), z.any()).optional()
-    })).optional(),
-    forensicAudit: z.array(z.record(z.string(), z.any())).optional(),
-    url: z.string().optional(),
-    currentUser: z.string().optional(),
-    activeTab: z.string().optional()
-});
 
 export const bulkImportSchema = z.object({
     rows: z.array(z.record(z.string(), z.any())).min(1, "At least one row is required"),

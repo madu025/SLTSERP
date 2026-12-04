@@ -330,17 +330,6 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
         }
     };
 
-    useEffect(() => {
-        if (!refetch) return;
-        const handleSync = (e: Event) => {
-            const customEvt = e as CustomEvent<{ soNum?: string }>;
-            console.log("Extension Sync Success detected for", customEvt.detail?.soNum, ", refreshing orders...");
-            refetch();
-        };
-        window.addEventListener('SLT_BRIDGE_SYNC_SUCCESS', handleSync);
-        return () => window.removeEventListener('SLT_BRIDGE_SYNC_SUCCESS', handleSync);
-    }, [refetch]);
-
     // Whether the person holds the step that checks finished orders (the gate decides per order; this only decides whether to offer the tick)
     const { data: canCheck = false } = useQuery<boolean>({
         queryKey: ['sod-can-check'],

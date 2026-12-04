@@ -5,7 +5,7 @@ import { validateSodForInvoicing } from '../../src/services/service-order/sod-fi
 
 const sodServiceSource = readFileSync('src/services/service-order/index.ts', 'utf8');
 const ledgerSource = readFileSync('src/services/finance/ledger.service.ts', 'utf8');
-const syncSource = readFileSync('src/services/service-order/sod.sync.service.ts', 'utf8');
+const syncSource = readFileSync('src/services/service-order/index.ts', 'utf8');
 
 const baseSod = {
     soNum: 'SO-TEST-001',
@@ -48,9 +48,9 @@ test('financial verification does not manufacture PAT status evidence', () => {
     assert.doesNotMatch(verifyBlock, /hoPatStatus:\s*['"]PAT_PASSED['"]/);
 });
 
-test('manual and sync completion use an idempotent contractor accrual posting', () => {
+test('completion uses an idempotent contractor accrual posting', () => {
     assert.match(ledgerSource, /referenceType:\s*'CONTRACTOR_ACCRUAL',[\s\S]*?idempotencyKey:\s*`CONTRACTOR_ACCRUAL_\$\{sodId\}`/);
-    assert.match(syncSource, /if \(isCompleting && updated\.contractorAmount\)/);
+    assert.match(syncSource, /if \(isCompletingNow && updatedOrder\.contractorAmount\)/);
     assert.match(syncSource, /LedgerService\.logContractorAccrual\(/);
 });
 

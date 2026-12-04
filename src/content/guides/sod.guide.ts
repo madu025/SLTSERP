@@ -218,7 +218,7 @@ export const SOD_GUIDE: ModuleGuide = {
                 'When and who: choose the Completion date (Today, Yesterday or Pick a date), the Contractor and Team (or Direct team) and check the Distribution point (DP). The Contractor list shows only the contractors of the order\'s RTOM.',
                 'Devices: enter the ONT serial and choose New or Existing / Re-use, the STB serials (you can paste several at once, + Add another STB) and, if used, the phone serial. Scan them with the barcode scanner or the camera or phone button beside the field; the line under the field says whether SLT issued that serial to the contractor (see the CPE serials guide).',
                 'If a faulty or old device was replaced (or taken back on an upgrade), add it under Taken back from the customer (+ ONT, + STB or + Phone, then Faulty or Working) with its old serial number, its model and, if the serial cannot be read, Serial not readable. These devices go on the Collected CPE Handing Over Form (see the CPE serials guide).',
-                'Material used: in the Standard list, type the Used quantity and any Wastage on each item\'s line (Find an item searches the list, Only used items hides the empty lines). Use Custom rows for an item that is not on the standard list: it has Used Qty, Drop Wire F1 (m) and G1 (m), Wastage Qty and the serial. Fill from portal copies what the SLT portal reported. When a pole is used, type its Pole Serial / Tag #: the order cannot be completed without it. The order\'s drop wire distance is the F1 + G1 drop wire you enter.',
+                'Material used: in the Standard list, type the Used quantity and any Wastage on each item\'s line (Find an item searches the list, Only used items hides the empty lines). Use Custom rows for an item that is not on the standard list: it has Used Qty, Drop Wire F1 (m) and G1 (m), Wastage Qty and the serial. Material sync reads what is entered in i-Shamp and fills the quantities. When a pole is used, type its Pole Serial / Tag #: the order cannot be completed without it. The order\'s drop wire distance is the F1 + G1 drop wire you enter.',
                 'Check the line above the buttons (serials, material items, drop wire, and anything still missing), add any notes and press Complete order. The review screen lists what will be saved (date, contractor, ONT serial, STB serials, material lines, drop wire, pole numbers, devices taken back); press Save order. The order becomes COMPLETED with the date you entered.',
             ],
             tips: [
@@ -241,7 +241,7 @@ export const SOD_GUIDE: ModuleGuide = {
                 { file: 'src/components/modals/order-action/OrderSheetMode.tsx', text: 'Custom rows' },
                 { file: 'src/components/modals/order-action/OrderSheetMode.tsx', text: 'Drop Wire F1 (m)' },
                 { file: 'src/components/modals/order-action/OrderSheetMode.tsx', text: 'Wastage Qty' },
-                { file: 'src/components/modals/order-action/OrderSheetMode.tsx', text: 'Fill from portal' },
+                { file: 'src/components/modals/order-action/OrderSheetMode.tsx', text: 'Material sync' },
                 { file: 'src/components/modals/order-action/SODMaterialMatrixGrid.tsx', text: 'Only used items' },
                 { file: 'src/components/modals/order-action/SODMaterialMatrixGrid.tsx', text: 'More than the contractor holds' },
                 { file: 'src/components/modals/order-action/SODMaterialMatrixGrid.tsx', text: "will be taken as the contractor's opening balance" },

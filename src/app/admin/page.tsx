@@ -110,13 +110,6 @@ const modules = [
         color: 'text-blue-600', bgColor: 'bg-blue-50', borderColor: 'border-blue-100'
     },
     {
-        title: 'SLT Bridge',
-        description: 'System bridge monitor and diagnostic terminal',
-        href: '/admin/test-extension',
-        icon: Terminal,
-        color: 'text-slate-600', bgColor: 'bg-slate-100', borderColor: 'border-slate-200'
-    },
-    {
         title: 'System Health & Monitoring',
         description: 'Live server metrics, error logs, and SHA-256 ledger security audit',
         href: '/admin/monitoring',

@@ -16,7 +16,7 @@ test('safeEqual: equal secrets match, anything else (including empty or missing)
 
 test('cron and extension secrets are compared in constant time, never with ===', () => {
     assert.ok(read('src/lib/cron-auth.ts').includes('safeEqual(supplied, expected)'));
-    for (const f of ['src/app/api/invoices/import-bom/csv/route.ts', 'src/app/api/invoices/slt-registry/route.ts', 'src/app/api/invoices/slt-registry/download-sync/route.ts', 'src/app/api/service-orders/extension-push/route.ts']) {
+    for (const f of ['src/app/api/invoices/import-bom/csv/route.ts', 'src/app/api/invoices/slt-registry/route.ts', 'src/app/api/invoices/slt-registry/download-sync/route.ts']) {
         const s = read(f);
         assert.ok(s.includes('safeEqual('), f);
         assert.ok(!/=== extensionSecret/.test(s), f + ': no plain comparison with the extension secret');

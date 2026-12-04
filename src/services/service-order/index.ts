@@ -542,10 +542,6 @@ export class ServiceOrderService {
         return SODSyncService.syncServiceOrders(opmcId, rtom);
     }
 
-    static async getExtensionRawData(soNum: string) {
-        return SODQueryService.getExtensionRawData(soNum);
-    }
-
     static async getPatResults(params: {
         page?: number;
         limit?: number;
@@ -569,10 +565,6 @@ export class ServiceOrderService {
         skipMaterials?: boolean
     ) {
         return SODImportService.bulkImportLegacyServiceOrders(rows, skipMaterials);
-    }
- 
-    static async bridgeSync(payload: Parameters<typeof SODSyncService.bridgeSync>[0]) {
-        return SODSyncService.bridgeSync(payload);
     }
 
     /**
@@ -635,88 +627,6 @@ export class ServiceOrderService {
             message: "Successfully adjusted timestamps.",
             fixedCount
         };
-    }
-
-    /**
-     * Test/Debug method for syncing a specific SO
-     */
-    static async debugSync(soNum: string) {
-        const raw = await prisma.extensionRawData.findFirst({
-            where: { soNum }
-        });
-        if (!raw) throw AppError.notFound('No raw data');
-
-        await this.bridgeSync(raw.scrapedData as unknown as Parameters<typeof SODSyncService.bridgeSync>[0]);
-        
-        const so = await prisma.serviceOrder.findUnique({
-            where: { soNum },
-            select: { dropWireDistance: true, ontSerialNumber: true, teamId: true }
-        });
-
-        return so;
-    }
-
-    /**
-     * Store Extension Raw Data
-     */
-    static async saveExtensionRawData(
-        soNum: string | null,
-        body: {
-            currentUser?: string | null;
-            activeTab?: string | null;
-            url?: string | null;
-            [key: string]: unknown;
-        }
-    ) {
-        const scrapedJson = body as unknown as Prisma.InputJsonValue;
-        if (soNum) {
-            const existing = await prisma.extensionRawData.findFirst({
-                where: { soNum: soNum }
-            });
-
-            if (existing) {
-                return prisma.extensionRawData.update({
-                    where: { id: existing.id },
-                    data: {
-                        sltUser: body.currentUser || null,
-                        activeTab: body.activeTab || null,
-                        url: body.url || null,
-                        scrapedData: scrapedJson,
-                    }
-                });
-            } else {
-                return prisma.extensionRawData.create({
-                    data: {
-                        soNum: soNum,
-                        sltUser: body.currentUser || null,
-                        activeTab: body.activeTab || null,
-                        url: body.url || null,
-                        scrapedData: scrapedJson,
-                    }
-                });
-            }
-        } else {
-            return prisma.extensionRawData.create({
-                data: {
-                    soNum: null,
-                    sltUser: body.currentUser || null,
-                    activeTab: body.activeTab || null,
-                    url: body.url || null,
-                    scrapedData: scrapedJson,
-                }
-            });
-        }
-    }
-
-    static async getExtensionLogs() {
-        return prisma.extensionRawData.findMany({
-            orderBy: { updatedAt: 'desc' },
-            take: 100
-        });
-    }
-
-    static async clearExtensionLogs() {
-        return prisma.extensionRawData.deleteMany({});
     }
 
     /**

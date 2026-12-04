@@ -16,15 +16,6 @@ import { compareMaterial } from '@/lib/portal-material-deviation';
 import type { PortalCompareLine } from './PortalCompareTable';
 import { isCompletePoleTag, withPoleConcrete, type PoleManufacturer } from '@/lib/pole-tag';
 
-interface BridgeMaterialDetail {
-    ITEM?: string;
-    TYPE?: string;
-    NAME?: string;
-    CODE?: string;
-    QTY?: number | string;
-    SERIAL?: string;
-}
-
 export function useOrderAction(
     isOpen: boolean,
     orderData: OrderActionData | undefined,
@@ -111,14 +102,11 @@ export function useOrderAction(
     const [collectedCpes, setCollectedCpes] = useState<Array<{ deviceType: string; serialNumber: string; condition: string; model?: string | null; pstnNumber?: string | null; serialUnreadable?: boolean }>>([]);
 
     const [prevOrderId, setPrevOrderId] = useState<string | null>(null);
-    // Track which orderId has already had portal auto-fetch performed
-    const portalFetchedRef = useRef<string | null>(null);
 
     // Reset and Initial Sync - only runs when orderId changes, NOT dependent on items
     useEffect(() => {
         if (!isOpen) {
-            setPrevOrderId(null);
-            portalFetchedRef.current = null; // Reset portal fetch guard on modal close
+            setPrevOrderId(null); // Reset portal fetch guard on modal close
             return;
         }
         if (!orderData || orderData.id === prevOrderId) return;
@@ -276,271 +264,6 @@ export function useOrderAction(
         setCollectedCpes(orderData.collectedCpes || []);
 
     }, [isOpen, orderData, prevOrderId]);
-
-    // --- SEPARATE EFFECT: Auto-portal-sync fires ONLY when items are ready ---
-    // This solves the race condition where items=[]) on first render
-    // causing the portal fetch to complete but find no inventory matches.
-    useEffect(() => {
-        if (!isOpen || !orderData || !orderData.soNum || items.length === 0) return;
-        if (orderData.materialUsage && orderData.materialUsage.length > 0) return;
-        // Guard: only fetch once per orderId even if items re-renders
-        if (portalFetchedRef.current === orderData.id) return;
-        portalFetchedRef.current = orderData.id;
-
-        fetch(`/api/service-orders/bridge-sync?soNum=${orderData.soNum}`)
-            .then(r => r.json())
-            .then(resJson => {
-                const payload = resJson.data || resJson;
-                const materialDetails = payload.materialDetails || [];
-                if (payload.success && materialDetails.length > 0) {
-                    const newRows: MaterialUsageRow[] = [];
-                    const hasSpecificPoleSpec = materialDetails.some((m: BridgeMaterialDetail) => {
-                        const str = String(m.ITEM || m.TYPE || m.NAME || "").toUpperCase();
-                        return str.includes("PL-C") || str.includes("6.7") || str.includes("5.6") || str.includes("8.0") || str.includes("L18") || str.includes("L22") || str.includes("L26");
-                    });
-
-                    const filteredMaterials = materialDetails.filter((m: BridgeMaterialDetail) => {
-                        const itemStr = String(m.ITEM || "").toUpperCase().trim();
-                        const typeStr = String(m.TYPE || "").toUpperCase().trim();
-                        const isGenericPoleHeader = itemStr === 'POLES' || itemStr === 'NUMBER OF POLES' || itemStr === 'GRID_MATERIAL' || typeStr === 'NUMBER OF POLES';
-                        if (hasSpecificPoleSpec && isGenericPoleHeader) return false;
-                        return true;
-                    });
-
-                    filteredMaterials.forEach((pm: BridgeMaterialDetail) => {
-                        const itemKey = (pm.ITEM || "").toUpperCase().trim();
-                        const typeKey = (pm.TYPE || "").toUpperCase().trim();
-                        const codeKey = (pm.CODE || "").toUpperCase().trim();
-                        const nameKey = (pm.NAME || "").toUpperCase().trim();
-                        const qty = String(pm.QTY || "0");
-                        const serial = pm.SERIAL || "";
-
-                        const searchKeys = [itemKey, typeKey, codeKey, nameKey].filter(Boolean);
-                        // 1. Exact match first
-                        let matchedItem = items.find(i => {
-                            const iCode = (i.code || "").toUpperCase();
-                            const iName = (i.name || "").toUpperCase();
-                            const iCommon = (i.commonName || "").toUpperCase();
-                            const aliases = [...(i.scrapedAliases || []), ...(i.importAliases || []), ...(i.bomAliases || [])].map(a => a.toUpperCase());
-                            return searchKeys.some(sk => iCode === sk || iName === sk || iCommon === sk || aliases.includes(sk));
-                        });
-
-                        // 2. Strict Pole spec matching (prevents PL-C-6.7 matching 5.6m pole)
-                        if (!matchedItem && searchKeys.some(sk => sk.includes("POLE") || sk.includes("PL-C"))) {
-                            matchedItem = items.find(i => {
-                                const iCommon = (i.commonName || i.name || "").toLowerCase();
-                                if (!iCommon.includes("pole")) return false;
-                                if (searchKeys.some(sk => sk.includes("6.7") || sk.includes("L22"))) return iCommon.includes("6.7");
-                                if (searchKeys.some(sk => sk.includes("5.6") || sk.includes("L18"))) return iCommon.includes("5.6");
-                                if (searchKeys.some(sk => sk.includes("8") || sk.includes("L26"))) return iCommon.includes("8");
-                                return true;
-                            });
-                        }
-
-                        // 3. Substring fallback matching for non-pole items
-                        if (!matchedItem) {
-                            matchedItem = items.find(i => {
-                                const iCode = (i.code || "").toUpperCase();
-                                const iName = (i.name || "").toUpperCase();
-                                return searchKeys.some(sk => sk.length > 4 && (iCode.includes(sk) || (iName.length > 4 && sk.includes(iName))));
-                            });
-                        }
-
-                        if (matchedItem) {
-                            const groupName = matchedItem.commonName || matchedItem.name;
-                            const groupItems = items.filter(i => (i.commonName || i.name) === groupName);
-                            const activeSource = (orderData?.materialSource || materialSource) === 'SLT' ? 'SLT' : 'SLTS';
-                            const bestGroupItem = groupItems.find(i => i.type === activeSource) || matchedItem;
-                            const lowerName = groupName.toLowerCase();
-                            const isDropWire = lowerName.includes("drop wire") || lowerName.includes("drop cable");
-
-                            let finalQty = qty;
-                            if (lowerName.includes("pole") && materialDetails) {
-                                const totalPolesObj = materialDetails.find((d: BridgeMaterialDetail) => (d.ITEM === 'POLES' || d.TYPE === 'NUMBER OF POLES'));
-                                if (totalPolesObj && totalPolesObj.QTY) {
-                                    finalQty = String(totalPolesObj.QTY);
-                                }
-                            }
-
-                            newRows.push({
-                                itemId: bestGroupItem.id,
-                                usedQty: isDropWire ? "" : finalQty,
-                                f1Qty: isDropWire ? finalQty : "",
-                                g1Qty: "",
-                                wastageQty: "",
-                                serialNumber: serial
-                            });
-                        }
-                    });
-
-                    if (newRows.length > 0) {
-                        setExtendedMaterialRows(prev => {
-                            const combined = [...prev];
-                            newRows.forEach(nr => {
-                                const nrItem = items.find(i => i.id === nr.itemId);
-                                const existingIdx = combined.findIndex(r => {
-                                    if (r.itemId === nr.itemId) return true;
-                                    const rItem = items.find(i => i.id === r.itemId);
-                                    if (rItem && nrItem) {
-                                        return (rItem.commonName || rItem.name) === (nrItem.commonName || nrItem.name);
-                                    }
-                                    return false;
-                                });
-
-                                if (existingIdx >= 0) {
-                                    combined[existingIdx] = {
-                                        ...combined[existingIdx],
-                                        usedQty: nr.usedQty || combined[existingIdx].usedQty,
-                                        f1Qty: nr.f1Qty || combined[existingIdx].f1Qty,
-                                        serialNumber: nr.serialNumber || combined[existingIdx].serialNumber
-                                    };
-                                } else {
-                                    combined.push(nr);
-                                }
-                            });
-                            return combined;
-                        });
-                    }
-                }
-            }).catch(err => console.warn('[AUTO_PORTAL_SYNC_ERR]', err));
-
-    }, [isOpen, orderData, items, materialSource]);
-
-    const handlePortalImport = useCallback(async () => {
-        if (!orderData?.soNum || !items.length) return;
-        const loadingToast = toast.loading("Connecting to Monitoring System...");
-        try {
-            const res = await fetch(`/api/service-orders/bridge-sync?soNum=${orderData.soNum}`);
-            const resJson = await res.json();
-            const data = resJson.data || resJson;
-            const materialDetails = data.materialDetails || [];
-            
-            if (data.success && materialDetails.length > 0) {
-                const newRows: MaterialUsageRow[] = [];
-                const hasSpecificPoleSpec = materialDetails.some((m: BridgeMaterialDetail) => {
-                    const str = String(m.ITEM || m.TYPE || m.NAME || "").toUpperCase();
-                    return str.includes("PL-C") || str.includes("6.7") || str.includes("5.6") || str.includes("8.0") || str.includes("L18") || str.includes("L22") || str.includes("L26");
-                });
-
-                const filteredMaterials = materialDetails.filter((m: BridgeMaterialDetail) => {
-                    const itemStr = String(m.ITEM || "").toUpperCase().trim();
-                    const typeStr = String(m.TYPE || "").toUpperCase().trim();
-                    const isGenericPoleHeader = itemStr === 'POLES' || itemStr === 'NUMBER OF POLES' || itemStr === 'GRID_MATERIAL' || typeStr === 'NUMBER OF POLES';
-                    if (hasSpecificPoleSpec && isGenericPoleHeader) return false;
-                    return true;
-                });
-
-                filteredMaterials.forEach((pm: BridgeMaterialDetail) => {
-                    const itemKey = (pm.ITEM || "").toUpperCase().trim();
-                    const typeKey = (pm.TYPE || "").toUpperCase().trim();
-                    const codeKey = (pm.CODE || "").toUpperCase().trim();
-                    const nameKey = (pm.NAME || "").toUpperCase().trim();
-                    const qty = String(pm.QTY || "0");
-                    const serial = pm.SERIAL || "";
-
-                    const searchKeys = [itemKey, typeKey, codeKey, nameKey].filter(Boolean);
-
-                    // 1. Exact match first
-                    let matchedItem = items.find(i => {
-                        const iCode = (i.code || "").toUpperCase();
-                        const iName = (i.name || "").toUpperCase();
-                        const iCommon = (i.commonName || "").toUpperCase();
-                        const aliases = [...(i.scrapedAliases || []), ...(i.importAliases || []), ...(i.bomAliases || [])].map(a => a.toUpperCase());
-                        return searchKeys.some(sk => iCode === sk || iName === sk || iCommon === sk || aliases.includes(sk));
-                    });
-
-                    // 2. Strict Pole spec matching (prevents PL-C-6.7 matching 5.6m pole)
-                    if (!matchedItem && searchKeys.some(sk => sk.includes("POLE") || sk.includes("PL-C"))) {
-                        matchedItem = items.find(i => {
-                            const iCommon = (i.commonName || i.name || "").toLowerCase();
-                            if (!iCommon.includes("pole")) return false;
-                            if (searchKeys.some(sk => sk.includes("6.7") || sk.includes("L22"))) return iCommon.includes("6.7");
-                            if (searchKeys.some(sk => sk.includes("5.6") || sk.includes("L18"))) return iCommon.includes("5.6");
-                            if (searchKeys.some(sk => sk.includes("8") || sk.includes("L26"))) return iCommon.includes("8");
-                            return true;
-                        });
-                    }
-
-                    // 3. Substring fallback matching for non-pole items
-                    if (!matchedItem) {
-                        matchedItem = items.find(i => {
-                            const iCode = (i.code || "").toUpperCase();
-                            const iName = (i.name || "").toUpperCase();
-                            return searchKeys.some(sk => sk.length > 4 && (iCode.includes(sk) || (iName.length > 4 && sk.includes(iName))));
-                        });
-                    }
-
-                    // If matched, find the target item for the active material source in that Common Group
-                    if (matchedItem) {
-                        const groupName = matchedItem.commonName || matchedItem.name;
-                        const groupItems = items.filter(i => (i.commonName || i.name) === groupName);
-                        const effectiveSource = (orderData?.materialSource || materialSource) === 'SLT' ? 'SLT' : 'SLTS';
-                        const bestGroupItem = groupItems.find(i => i.type === effectiveSource) || matchedItem;
-
-                        const lowerName = groupName.toLowerCase();
-                        const isDropWire = lowerName.includes("drop wire") || lowerName.includes("drop cable");
-
-                        // If portal sent total POLES quantity in raw details, use total POLES count for Pole item
-                        let finalQty = qty;
-                        if (lowerName.includes("pole") && data.materialDetails) {
-                            const totalPolesObj = data.materialDetails.find((d: BridgeMaterialDetail) => (d.ITEM === 'POLES' || d.TYPE === 'NUMBER OF POLES'));
-                            if (totalPolesObj && totalPolesObj.QTY) {
-                                finalQty = String(totalPolesObj.QTY);
-                            }
-                        }
-
-                        newRows.push({
-                            itemId: bestGroupItem.id,
-                            usedQty: isDropWire ? "" : finalQty,
-                            f1Qty: isDropWire ? finalQty : "",
-                            g1Qty: "",
-                            wastageQty: "",
-                            serialNumber: serial
-                        });
-                    }
-                });
-
-                if (newRows.length > 0) {
-                    setExtendedMaterialRows(prev => {
-                        const combined = [...prev];
-                        newRows.forEach(nr => {
-                            const nrItem = items.find(i => i.id === nr.itemId);
-                            const existingIdx = combined.findIndex(r => {
-                                if (r.itemId === nr.itemId) return true;
-                                const rItem = items.find(i => i.id === r.itemId);
-                                if (rItem && nrItem) {
-                                    return (rItem.commonName || rItem.name) === (nrItem.commonName || nrItem.name);
-                                }
-                                return false;
-                            });
-
-                            if (existingIdx >= 0) {
-                                combined[existingIdx] = {
-                                    ...combined[existingIdx],
-                                    usedQty: nr.usedQty || combined[existingIdx].usedQty,
-                                    f1Qty: nr.f1Qty || combined[existingIdx].f1Qty,
-                                    serialNumber: nr.serialNumber || combined[existingIdx].serialNumber
-                                };
-                            } else {
-                                combined.push(nr);
-                            }
-                        });
-                        return combined;
-                    });
-                    toast.success(`Synced ${newRows.length} material categories from SLT Portal!`);
-                } else {
-                    toast.info("No matching material categories found in Portal records");
-                }
-            } else {
-                toast.error(data.message || "Could not retrieve portal sync data");
-            }
-        } catch (err) {
-            console.error("Portal sync error:", err);
-            toast.error("Bridge Connection Error");
-        } finally {
-            toast.dismiss(loadingToast);
-        }
-    }, [orderData, items]);
 
     const applyPreset = (type: 'STANDARD' | 'CLEAR' | string) => {
         if (type === 'CLEAR') {
@@ -914,7 +637,6 @@ export function useOrderAction(
                 setErectedPoles(p);
             },
             removeErectedPoleRow: (idx: number) => setErectedPoles(erectedPoles.filter((_, i) => i !== idx)),
-            handlePortalImport,
             handleMaterialSync,
             materialSyncing,
             deviationReason,

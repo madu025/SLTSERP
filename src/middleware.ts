@@ -26,9 +26,6 @@ const publicPaths = [
     '/api/health',
     '/api/health/live',
     '/api/cron',
-    '/api/service-orders/extension-push',
-    '/api/service-orders/bridge-sync',
-    '/api/service-orders/bridge-data',
     '/api/invoices/import-bom/csv',
     '/api/invoices/slt-registry',
     '/api/helpdesk/assets/search-by-serial',
@@ -61,11 +58,6 @@ const publicPaths = [
 // store list now requires authentication.
 const publicPrefixes: Array<{ prefix: string; maxDepth: number; methods?: string[] }> = [
     { prefix: '/api/banks', maxDepth: 2 },
-    // SLT-Bridge extension reads SO data anonymously by SO number
-    // (/api/service-orders/bridge-data/<soNum>). Intentionally public,
-    // GET-only, depth-1 — the exact-match publicPaths entry above covers the
-    // base path itself. Non-GET methods under this prefix require auth.
-    { prefix: '/api/service-orders/bridge-data', maxDepth: 1 },
     // Cron endpoints use CRON_SECRET auth (not JWT) - allow all methods
     { prefix: '/api/cron', maxDepth: 1 },
     // Public invoice view (contractor shareable link with UUID)
@@ -89,9 +81,6 @@ function isPublicPath(pathname: string, method: string): boolean {
         // Public parent routes expose reads only — their write methods must
         // pass authentication and apiHandler role guards
         if (pathname === '/api/banks' && method !== 'GET') return false;
-        // SLT-Bridge base path exposes reads only — anonymous writes on
-        // /api/service-orders/bridge-data must pass authentication
-        if (pathname === '/api/service-orders/bridge-data' && method !== 'GET') return false;
         // /api/upload is POST-only; its own handler enforces fail-closed auth
         // (session JWT or scoped public upload token) for anonymous callers
         if (pathname === '/api/upload' && method !== 'POST') return false;

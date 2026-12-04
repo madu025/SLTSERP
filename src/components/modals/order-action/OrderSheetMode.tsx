@@ -97,7 +97,6 @@ interface OrderSheetModeProps {
         addErectedPoleRow: () => void;
         updateErectedPoleRow: (index: number, field: 'poleType' | 'poleNumber', val: string) => void;
         removeErectedPoleRow: (index: number) => void;
-        handlePortalImport: () => void;
         handleMaterialSync?: () => void;
         portalLines?: PortalCompareLine[];
         poleManufacturers?: PoleManufacturer[];
@@ -416,10 +415,6 @@ export function OrderSheetMode({
                             className="inline-flex h-7 items-center gap-1 rounded border border-emerald-700 bg-emerald-700 px-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60">
                             <RefreshCw className={`h-3 w-3 ${controls.materialSyncing ? 'animate-spin' : ''}`} />
                             {controls.materialSyncing ? 'Reading i-Shamp...' : 'Material sync'}
-                        </button>
-                        <button type="button" onClick={controls.handlePortalImport} title="Fill the quantities from what the SLT portal reported"
-                            className="inline-flex h-7 items-center gap-1 rounded border border-slate-300 bg-white px-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
-                            <Import className="h-3 w-3" />Fill from portal
                         </button>
                         {!matrixMode && (
                             <>
