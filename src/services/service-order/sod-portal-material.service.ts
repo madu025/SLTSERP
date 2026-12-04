@@ -4,7 +4,7 @@ import { safe } from '@/utils/safe-await.util';
 import { Prisma, ServiceOrderStatus } from '@prisma/client';
 import { PORTAL_MATERIAL_FROM } from '@/lib/portal-material-deviation';
 import {
-    AFTER_INSTALL_STATUSES, FIRST_CHECK_AFTER_MS, PORTAL_TO_ERP_ITEM, isWorkNotMaterial, nextMaterialCheck, parsePortalMaterialPage, sameMaterial,
+    AFTER_INSTALL_STATUSES, FIRST_CHECK_AFTER_MS, PORTAL_TO_ERP_ITEM, isWorkNotMaterial, nextMaterialCheck, nextMaterialRetry, parsePortalMaterialPage, sameMaterial,
     type PortalLogEntry, type PortalMaterialLine,
 } from '@/lib/portal-material';
 import { SODPortalDeviationService } from './sod-portal-deviation.service';
@@ -27,6 +27,7 @@ export class SODPortalMaterialService {
         if (!order) throw AppError.notFound('Service order not found');
 
         const previous = order.portalMaterial;
+        // checks counts good reads only, so portal errors do not use up the later re-reads
         const checks = (previous?.checks ?? 0) + 1;
         const now = new Date();
         const completed = isCompleted(order);
@@ -34,10 +35,8 @@ export class SODPortalMaterialService {
         const [error, page] = await safe(this.readPage(order.soNum, order.sltsStatus ?? '', cookie));
         if (error || !page) {
             const message = error instanceof Error ? error.message : 'The portal did not show this order';
-            const failed = {
-                checks, lastError: message.slice(0, 300),
-                nextCheckAt: nextMaterialCheck({ now, checks, unchanged: false, hasMaterial: false, completed }),
-            };
+            const failures = (previous?.failures ?? 0) + 1;
+            const failed = { failures, lastError: message.slice(0, 300), nextCheckAt: nextMaterialRetry(now, failures) };
             await prisma.sodPortalMaterial.upsert({ where: { serviceOrderId }, create: { serviceOrderId, ...failed }, update: failed });
             throw AppError.badRequest(`Portal material could not be read: ${message}`);
         }
@@ -55,6 +54,7 @@ export class SODPortalMaterialService {
             readings: page.readings,
             fetchedAt: now,
             checks,
+            failures: 0,
             lastError: null,
             readAsCompleted: completed,
             nextCheckAt: nextMaterialCheck({ now, checks, unchanged, hasMaterial: page.items.length > 0, completed }),
@@ -99,6 +99,7 @@ export class SODPortalMaterialService {
                 ],
             },
             select: { id: true },
+            orderBy: { portalMaterial: { nextCheckAt: 'asc' } },
             take: 60,
         });
         // Never read: completed orders at once (their material is final), others 6 hours after install close
@@ -116,7 +117,8 @@ export class SODPortalMaterialService {
         let read = 0;
         let failed = 0;
         let failedInARow = 0;
-        const queue = [...due, ...fresh];
+        // taken in turns: a run of slow retries must not stop the pass before the never-read orders
+        const queue = Array.from({ length: Math.max(due.length, fresh.length) }, (_, i) => [fresh[i], due[i]]).flat().filter(Boolean);
         if (queue.length === 0) return { read, failed };
         const cookie = await this.session();
 

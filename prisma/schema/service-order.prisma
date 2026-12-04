@@ -491,6 +491,8 @@ model SodPortalMaterial {
   checks          Int          @default(0)
   readAsCompleted Boolean      @default(false)
   lastError       String?
+  /// Failed reads in a row; sets how soon the next try is
+  failures        Int          @default(0)
   portalStatus       String?
   portalStatusDate   String?
   portalLog          Json      @default("[]")

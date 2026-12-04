@@ -2,7 +2,7 @@ import { composePoleTag, isCompletePoleTag, parsePoleTag } from '../../src/lib/p
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isWorkNotMaterial, materialState, nextMaterialCheck, parsePortalMaterialPage, portalLinesToMatrix } from '@/lib/portal-material';
+import { isWorkNotMaterial, materialState, nextMaterialCheck, nextMaterialRetry, parsePortalMaterialPage, portalLinesToMatrix } from '@/lib/portal-material';
 import { SOD_STANDARD_MATRIX_CONFIG } from '@/config/sod-matrix-config';
 import { compareMaterial, isPortalMaterialEligible } from '@/lib/portal-material-deviation';
 
@@ -27,6 +27,12 @@ test('package types are work; reads repeat until the same list twice, completion
     assert.equal(nextMaterialCheck({ ...base, checks: 4 }), null);
     assert.equal(nextMaterialCheck({ ...base, hasMaterial: true, unchanged: true }), null);
     assert.equal(nextMaterialCheck({ ...base, hasMaterial: true, completed: true }), null);
+});
+
+test('a failed read is retried after 1, 3 and 6 hours, then daily, and never given up', () => {
+    const now = new Date('2026-12-03T00:00:00Z');
+    const hours = [1, 2, 3, 4, 20].map((n) => (nextMaterialRetry(now, n).getTime() - now.getTime()) / 3600000);
+    assert.deepEqual(hours, [1, 3, 6, 24, 24]);
 });
 
 test('the portal material never touches stock usage, and the API checks the OPMC scope', () => {

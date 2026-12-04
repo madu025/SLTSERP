@@ -177,6 +177,13 @@ export const FIRST_CHECK_AFTER_MS = 6 * HOUR;
 /** Waits after check 1, 2 and 3 (about 1, 3 and 7 days after install close). */
 const NEXT_WAITS_MS = [18 * HOUR, 48 * HOUR, 96 * HOUR];
 
+/** Waits after the 1st, 2nd and 3rd failed read in a row; later ones wait a day. A failed read is never given up. */
+const RETRY_WAITS_MS = [HOUR, 3 * HOUR, 6 * HOUR];
+
+export function nextMaterialRetry(now: Date, failures: number): Date {
+    return new Date(now.getTime() + (RETRY_WAITS_MS[failures - 1] ?? 24 * HOUR));
+}
+
 /**
  * When to read the page again, or null to stop: after the same non-empty list twice, or after the fourth read. An order
  * that is COMPLETED and has material needs no further read.
