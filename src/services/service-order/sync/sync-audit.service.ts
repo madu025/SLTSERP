@@ -291,6 +291,31 @@ export class SyncAuditService {
         return line;
     }
 
+    /** Tells administrators, once a day per RTOM, when its last three passes of a feed all failed. Never throws. */
+    static async alertRepeatedFailure(feed: SyncFeed, rtom: string): Promise<void> {
+        try {
+            const last = await primaryClient.syncRun.findMany({
+                where: { feed, rtom, finishedAt: { not: null } },
+                orderBy: { startedAt: 'desc' },
+                take: 3,
+                select: { errors: true },
+            });
+            if (last.length < 3 || !last.every((r) => Array.isArray(r.errors) && r.errors.length > 0)) return;
+            const { NotificationService } = await import('@/services/notification');
+            await NotificationService.notifyByAudience({
+                audience: 'ADMINISTRATORS',
+                title: `SLT sync is failing for ${rtom}`,
+                message: `The last three worklist reads for ${rtom} failed. Its Pending and Install Closed orders are not being updated.`,
+                type: 'SYSTEM',
+                priority: 'HIGH',
+                metadata: { source: 'sod-sync-failure', feed, rtom },
+                dedupKey: `sod-sync-failure:${feed}:${rtom}:${new Date().toISOString().slice(0, 10)}`,
+            });
+        } catch (err) {
+            console.error(`[SYNC-AUDIT] Could not report repeated ${feed} failures for ${rtom}:`, err);
+        }
+    }
+
     /**
      * Read helper for the health probe: the newest clean successful SyncRun per feed.
      *

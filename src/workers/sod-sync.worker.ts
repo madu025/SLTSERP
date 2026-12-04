@@ -71,6 +71,7 @@ const JOB_HANDLERS: Record<SyncJobType, (job: Job<SyncJobData>) => Promise<unkno
             sweepError = err;
             windowWon = true; // tracedRun throws only after this worker won the window claim.
             console.error(`[SOD-SYNC-WORKER] RTOM sweep failed for ${rtom}:`, err);
+            await SyncAuditService.alertRepeatedFailure('RTOM_SWEEP', rtom);
         } finally {
             // Continuation hop: ALWAYS runs (Mark M1). This RTOM's next window is queued whether or
             // not this one was ours to run and whether or not it threw, so neither a refused duplicate

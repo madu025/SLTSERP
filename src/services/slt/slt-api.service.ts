@@ -237,8 +237,8 @@ export class SLTApiService {
             }
         }
 
-        console.warn(`[SLT-API] All pending endpoints timed out or failed for RTOM ${rtom}. Returning empty array for this tick.`);
-        return [];
+        // a failed read is not "no orders": the sweep records it as a failed run
+        throw new Error(`PORTAL_FETCH_FAILED: no worklist endpoint answered for RTOM ${rtom}`);
     }
 
     async fetchPATResults(rtom: string): Promise<SLTPATData[]> {
