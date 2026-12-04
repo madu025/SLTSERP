@@ -244,7 +244,7 @@ jobs:
             exit 1
           fi
           payload="$(jq -n --arg image "$IMAGE_NAME" --arg tag "$IMAGE_TAG" \
-            '{docker_registry_image_name:$image,docker_registry_image_tag:$tag,is_auto_deploy_enabled:false,instant_deploy:false,health_check_enabled:true,rolling_update_drain_seconds:10,stop_grace_period:30}')"
+            '{docker_registry_image_name:$image,docker_registry_image_tag:$tag,is_auto_deploy_enabled:false,instant_deploy:false,health_check_enabled:true,health_check_start_period:10,rolling_update_drain_seconds:10,stop_grace_period:30}')"
           curl --fail --silent --show-error -X PATCH \
             -H "Authorization: Bearer ${COOLIFY_TOKEN}" \
             -H 'Content-Type: application/json' \

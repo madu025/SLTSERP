@@ -215,9 +215,14 @@ export async function initializeBackgroundWorkers() {
 
 let internalClockStarted = false;
 
+/** Time given to requests in hand after a stop signal, before the process is ended. */
+const SHUTDOWN_GRACE_MS = 8000;
+
 export function shutdownBackgroundWorkers() {
     console.log('[WORKERS] Shutting down background processes...');
-    // Workers will close automatically when the process exits
+    // Queue and Redis connections keep the process alive, so a deploy waited the whole 30 s stop limit for the old container.
+    // An unfinished queue job is picked up again as stalled. The timer does not itself keep the process alive.
+    setTimeout(() => process.exit(0), SHUTDOWN_GRACE_MS).unref();
 }
 
 // Handle graceful shutdown
