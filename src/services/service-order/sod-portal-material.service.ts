@@ -9,8 +9,10 @@ import {
 } from '@/lib/portal-material';
 import { SODPortalDeviationService } from './sod-portal-deviation.service';
 
-/** One page takes 15-36 s; a pass stops here and the rest wait for the next one. */
-const PASS_BUDGET_MS = 5 * 60 * 1000;
+/** One page takes 3-36 s. A pass stops starting reads here, before the next 10 minute run; the rest wait for it. */
+const PASS_BUDGET_MS = 8 * 60 * 1000;
+/** Pages read at the same time: one at a time would need days for a month of orders. */
+const PARALLEL_READS = 3;
 const STATUSES: ServiceOrderStatus[] = [...AFTER_INSTALL_STATUSES];
 /** The ERP keeps INSTALL_CLOSED after the portal completes an order; portalCompletedAt records that. */
 const isCompleted = (o: { sltsStatus: string | null; portalCompletedAt: Date | null }) => o.sltsStatus === 'COMPLETED' || !!o.portalCompletedAt;
@@ -97,7 +99,7 @@ export class SODPortalMaterialService {
                 ],
             },
             select: { id: true },
-            take: 40,
+            take: 60,
         });
         // Never read: completed orders at once (their material is final), others 6 hours after install close
         const fresh = await prisma.serviceOrder.findMany({
@@ -108,7 +110,7 @@ export class SODPortalMaterialService {
             },
             select: { id: true },
             orderBy: { statusDate: 'desc' },
-            take: 40,
+            take: 200,
         });
 
         let read = 0;
@@ -118,12 +120,16 @@ export class SODPortalMaterialService {
         if (queue.length === 0) return { read, failed };
         const cookie = await this.session();
 
-        for (const { id } of queue) {
-            // Three failures in a row: the portal or the sign-in is down, leave the rest for later
-            if (Date.now() - startedAt > PASS_BUDGET_MS || failedInARow >= 3) break;
-            const [error] = await safe(this.syncOrder(id, cookie));
-            if (error) { failed++; failedInARow++; } else { read++; failedInARow = 0; }
-        }
+        let next = 0;
+        const worker = async () => {
+            // Five failures in a row: the portal or the sign-in is down, leave the rest for later
+            while (next < queue.length && failedInARow < 5 && Date.now() - startedAt <= PASS_BUDGET_MS) {
+                const { id } = queue[next++];
+                const [error] = await safe(this.syncOrder(id, cookie));
+                if (error) { failed++; failedInARow++; } else { read++; failedInARow = 0; }
+            }
+        };
+        await Promise.all(Array.from({ length: PARALLEL_READS }, worker));
         return { read, failed };
     }
 
