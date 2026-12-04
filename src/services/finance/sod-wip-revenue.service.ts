@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma';
 import { PatStatusEnum, Prisma, ServiceOrderStatus } from '@prisma/client';
-import { billingDate } from '@/lib/billing-date';
+import { billedIn, billingDate } from '@/lib/billing-date';
 import { safe } from '@/utils/safe-await.util';
 import { safeJsonParse } from '@/utils/safeJsonParse';
 
@@ -14,7 +14,10 @@ const MAX_SNAPSHOT_ISSUES = 200;
 const HO_PASSED: PatStatusEnum[] = ['PAT_PASSED', 'PASSED'];
 const FINISHED: ServiceOrderStatus[] = ['INSTALL_CLOSED', 'COMPLETED', 'PAT_OPMC_PASSED', 'PAT_CORRECTED', 'PAT_REJECTED', 'PAT_OPMC_REJECTED'];
 const NEVER_WIP: ServiceOrderStatus[] = ['PROV_CLOSED', 'RETURN', 'DISAPPEARED'];
+/** Billing dates before 1 January 2026 (Sri Lanka) are old data never marked invoiced in the ERP, so they are not counted. */
+const WIP_FROM = new Date('2026-01-01T00:00:00+05:30');
 const finishedWork: Prisma.ServiceOrderWhereInput[] = [
+    billedIn({ gte: WIP_FROM }),
     { OR: [{ sltsStatus: { in: ['INSTALL_CLOSED', 'COMPLETED'] } }, { status: { in: FINISHED } }] },
     { sltsStatus: { notIn: NEVER_WIP } },
 ];
@@ -226,6 +229,7 @@ export class SODWipRevenueService {
             JOIN "ServiceOrder" s ON s."id" = u."serviceOrderId"
             WHERE (s."sltsStatus"::text IN ('INSTALL_CLOSED', 'COMPLETED') OR s."status"::text = ANY(${FINISHED}::text[]))
               AND s."sltsStatus"::text <> ALL(${NEVER_WIP}::text[])
+              AND COALESCE(s."installClosedAt", s."completedDate") >= ${WIP_FROM}
               AND (s."hoPatStatus" IS NULL OR s."hoPatStatus"::text <> ALL(${HO_PASSED}::text[]))
               AND s."invoiced" IS DISTINCT FROM TRUE
               AND s."invoiceId" IS NULL

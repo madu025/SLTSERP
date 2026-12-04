@@ -95,7 +95,7 @@ export default function WipRevenueDashboardPage() {
                         </div>
 
                         <div className="p-4 bg-blue-50 border border-blue-200 text-blue-900 rounded-xl text-sm font-medium">
-                            WIP is work from install close until the HO PAT passes. Orders with a passed HO PAT are not in these totals: they are listed below as ready to invoice. This page is a read-only finance reconciliation view.
+                            WIP is work from install close until the HO PAT passes, counted from 1 January 2026. Orders with a passed HO PAT are not in these totals: they are listed below as ready to invoice. This page is a read-only finance reconciliation view.
                         </div>
 
                         <div className="p-4 bg-emerald-50 border border-emerald-300 text-emerald-950 rounded-xl text-sm font-semibold">
