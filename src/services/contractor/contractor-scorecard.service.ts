@@ -40,14 +40,14 @@ export class ContractorScorecardService {
         type DoneRaw = { cid: string | null; m: string; completed: bigint | number; within: bigint | number; pass: bigint | number; fail: bigint | number; days: bigint | number; teams: bigint | number };
         const [doneRows, returnRows] = await Promise.all([
             prisma.$queryRawUnsafe<DoneRaw[]>(
-                `SELECT so."contractorId"::text AS cid, to_char(so."completedDate", 'YYYY-MM') AS m, count(*) AS completed,
+                `SELECT so."contractorId"::text AS cid, to_char(COALESCE(so."installClosedAt", so."completedDate"), 'YYYY-MM') AS m, count(*) AS completed,
                         count(*) FILTER (WHERE so."receivedDate" IS NOT NULL AND so."completedDate" >= so."receivedDate"
                                          AND EXTRACT(EPOCH FROM (so."completedDate" - so."receivedDate")) / 86400.0 <= $5) AS within,
                         count(*) FILTER (WHERE so."sltsPatStatus"::text = ANY($6::text[])) AS pass,
                         count(*) FILTER (WHERE so."sltsPatStatus"::text = ANY($7::text[])) AS fail,
-                        count(DISTINCT so."completedDate"::date) AS days, count(DISTINCT so."teamId") AS teams
+                        count(DISTINCT COALESCE(so."installClosedAt", so."completedDate")::date) AS days, count(DISTINCT so."teamId") AS teams
                  FROM "ServiceOrder" so
-                 WHERE so."status"::text = ANY($1::text[]) AND so."completedDate" >= $2::timestamptz AND so."completedDate" <= $3::timestamptz
+                 WHERE so."status"::text = ANY($1::text[]) AND COALESCE(so."installClosedAt", so."completedDate") >= $2::timestamptz AND COALESCE(so."installClosedAt", so."completedDate") <= $3::timestamptz
                    AND ($4::uuid[] IS NULL OR so."opmcId" = ANY($4::uuid[]))
                  GROUP BY 1, 2`,
                 done, from, to, scope, SOD_TURNAROUND_SLA_DAYS, PAT_PASS, PAT_FAIL,

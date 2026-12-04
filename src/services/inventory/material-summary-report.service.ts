@@ -97,9 +97,9 @@ export class MaterialSummaryReportService {
 
     // Grouped in the database: pulling every SOD material line into Node to sum it there did not finish within 25 s
     // on the production data set. Only the finished buckets (RTOM x month x item) come back.
-    const conditions: Prisma.Sql[] = [Prisma.sql`s."completedDate" IS NOT NULL`];
+    const conditions: Prisma.Sql[] = [Prisma.sql`COALESCE(s."installClosedAt", s."completedDate") IS NOT NULL`];
     if (completedFrom && completedTo) {
-      conditions.push(Prisma.sql`s."completedDate" >= ${completedFrom} AND s."completedDate" <= ${completedTo}`);
+      conditions.push(Prisma.sql`COALESCE(s."installClosedAt", s."completedDate") >= ${completedFrom} AND COALESCE(s."installClosedAt", s."completedDate") <= ${completedTo}`);
     }
     if (effectiveRtoms) conditions.push(Prisma.sql`s."rtom" = ANY(${effectiveRtoms}::text[])`);
     if (filters.itemCode) conditions.push(Prisma.sql`i."code" = ${filters.itemCode}`);
@@ -109,8 +109,8 @@ export class MaterialSummaryReportService {
       qty: number; cost: number; sods: number; exceeds: number;
     }>>(Prisma.sql`
       SELECT s."rtom" AS rtom,
-             EXTRACT(YEAR FROM s."completedDate")::int AS year,
-             EXTRACT(MONTH FROM s."completedDate")::int AS month,
+             EXTRACT(YEAR FROM COALESCE(s."installClosedAt", s."completedDate"))::int AS year,
+             EXTRACT(MONTH FROM COALESCE(s."installClosedAt", s."completedDate"))::int AS month,
              i."code" AS code,
              MIN(i."name") AS name,
              MIN(u."unit") AS unit,
@@ -122,7 +122,7 @@ export class MaterialSummaryReportService {
       JOIN "ServiceOrder" s ON s."id" = u."serviceOrderId"
       JOIN "InventoryItem" i ON i."id" = u."itemId"
       WHERE ${Prisma.join(conditions, ' AND ')}
-      GROUP BY s."rtom", EXTRACT(YEAR FROM s."completedDate"), EXTRACT(MONTH FROM s."completedDate"), i."code"
+      GROUP BY s."rtom", EXTRACT(YEAR FROM COALESCE(s."installClosedAt", s."completedDate")), EXTRACT(MONTH FROM COALESCE(s."installClosedAt", s."completedDate")), i."code"
     `);
 
     const buckets = new Map<string, Bucket>();

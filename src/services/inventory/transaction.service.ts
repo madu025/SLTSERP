@@ -1,3 +1,4 @@
+import { billedIn } from '@/lib/billing-date';
 import { ContractorStoreService } from '@/services/inventory/contractor-store.service';
 import { AppError } from '@/lib/error';
 import { prisma } from '@/lib/prisma';
@@ -233,10 +234,7 @@ export class TransactionService {
             where: {
                 contractorId,
                 sltsStatus: 'COMPLETED',
-                completedDate: {
-                    gte: usageStart,
-                    lte: usageEnd
-                }
+                AND: [billedIn({ gte: usageStart, lte: usageEnd })]
             },
             include: { materialUsage: true }
         });
@@ -484,7 +482,7 @@ export class TransactionService {
                 where: {
                     serviceOrder: {
                         contractorId,
-                        completedDate: { gte: startDate, lte: endDate }
+                        AND: [billedIn({ gte: startDate, lte: endDate })]
                     }
                 }
             }),

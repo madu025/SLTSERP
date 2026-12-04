@@ -1,3 +1,4 @@
+import { billedIn, billingDate } from '@/lib/billing-date';
 import { prisma } from '@/lib/prisma';
 import { Prisma } from '@prisma/client';
 import { NIL_UUID } from '@/lib/opmc-scope';
@@ -204,11 +205,10 @@ export class DashboardService {
         const [completedSods, outstandingInvoices] = await Promise.all([
             prisma.serviceOrder.findMany({
                 where: {
-                    AND: [whereClause, serviceOrderOpmcScope, financialCompletionWhere],
-                    completedDate: { gte: trendStart },
+                    AND: [whereClause, serviceOrderOpmcScope, financialCompletionWhere, billedIn({ gte: trendStart })],
                     revenueAmount: { not: null }
                 },
-                select: { completedDate: true, revenueAmount: true }
+                select: { completedDate: true, installClosedAt: true, revenueAmount: true }
             }),
             prisma.invoice.findMany({
                 where: {
@@ -237,8 +237,9 @@ export class DashboardService {
             trendMap.set(`${d.getFullYear()}-${d.getMonth()}`, bucket);
         }
         for (const sod of completedSods) {
-            if (!sod.completedDate) continue;
-            const bucket = trendMap.get(`${sod.completedDate.getFullYear()}-${sod.completedDate.getMonth()}`);
+            const billed = billingDate(sod);
+            if (!billed) continue;
+            const bucket = trendMap.get(`${billed.getFullYear()}-${billed.getMonth()}`);
             if (bucket) {
                 bucket.revenue += Number(sod.revenueAmount || 0);
                 bucket.count += 1;

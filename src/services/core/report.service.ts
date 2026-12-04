@@ -1,3 +1,4 @@
+import { billedIn, billingDate } from '@/lib/billing-date';
 import { AppError } from '@/lib/error';
 import { prisma } from '@/lib/prisma';
 import { subMonths, subDays, subYears, format } from 'date-fns';
@@ -306,13 +307,10 @@ export class ReportService {
     // 1. MANAGER VIEW
     if (view === 'manager') {
       const trendDataRaw = await prisma.serviceOrder.groupBy({
-        by: ['completedDate'],
+        by: ['completedDate', 'installClosedAt'],
         where: {
           sltsStatus: { in: ['COMPLETED', 'INSTALL_CLOSED'] },
-          completedDate: {
-            gte: startDate,
-            lte: endDate
-          }
+          AND: [billedIn({ gte: startDate, lte: endDate })]
         },
         _count: { _all: true }
       });
@@ -325,8 +323,9 @@ export class ReportService {
       }
 
       trendDataRaw.forEach(item => {
-        if (item.completedDate) {
-          const k = format(item.completedDate, 'MMM');
+        const billed = billingDate(item);
+        if (billed) {
+          const k = format(billed, 'MMM');
           if (trendMap.has(k)) {
             trendMap.set(k, trendMap.get(k) + item._count._all);
           }
@@ -448,11 +447,11 @@ export class ReportService {
               }),
         // Trend: completed orders grouped by date
         prisma.serviceOrder.groupBy({
-          by: ['completedDate'],
+          by: ['completedDate', 'installClosedAt'],
           where: {
             ...areaScope,
             sltsStatus: { in: ['COMPLETED', 'INSTALL_CLOSED'] },
-            completedDate: { gte: startDate, lte: endDate },
+            AND: [billedIn({ gte: startDate, lte: endDate })],
           },
           _count: { _all: true },
         }),
@@ -537,8 +536,9 @@ export class ReportService {
 
       // Bin completed trend by completedDate
       for (const item of trendCompletedRaw) {
-        if (!item.completedDate) continue;
-        const k = isDailyView ? format(item.completedDate, 'MMM d') : format(item.completedDate, 'MMM');
+        const billed = billingDate(item);
+        if (!billed) continue;
+        const k = isDailyView ? format(billed, 'MMM d') : format(billed, 'MMM');
         const trend = trendMap.get(k);
         if (trend) trend.completed += item._count._all;
       }
@@ -659,7 +659,7 @@ export class ReportService {
       where: {
         sltsStatus: { in: ['INSTALL_CLOSED', 'COMPLETED', 'PROV_CLOSED'] },
         OR: [
-          { completedDate: { gte: startOfM, lte: endOfDayM } },
+          ...billedIn({ gte: startOfM, lte: endOfDayM }).OR,
           ...(monthHistoryIds.length > 0 ? [{ id: { in: monthHistoryIds } }] : [])
         ]
       },
@@ -669,6 +669,7 @@ export class ReportService {
         sltsStatus: true,
         opmcPatStatus: true,
         hoPatStatus: true,
+        installClosedAt: true,
         completedDate: true,
         receivedDate: true,
         createdAt: true,
@@ -710,7 +711,7 @@ export class ReportService {
 
       // Extract actual physical Install Closed date from statusHistory (INSTALL_CLOSED or PROV_CLOSED, fallback to completedDate)
       const installHistory = o.statusHistory.find(h => h.status === 'INSTALL_CLOSED' || h.status === 'PROV_CLOSED');
-      const actualInstallDate = installHistory?.statusDate || o.completedDate;
+      const actualInstallDate = o.installClosedAt || installHistory?.statusDate || o.completedDate;
       const isInstallInMonth = actualInstallDate && actualInstallDate >= startOfM && actualInstallDate <= endOfDayM;
 
       if (isInstallInMonth) {

@@ -1,3 +1,4 @@
+import { billedIn } from '@/lib/billing-date';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { RBAC_PERMISSIONS } from '@/config/rbac-permissions';
@@ -339,7 +340,7 @@ export class CompanyHealthService {
         };
         // Completed by the company-wide rule (portal status or work status): an HQ-rejected order is completed at the portal
         // while its work status says PAT_REJECTED, and counting the work status alone missed it.
-        const done = (from: Date, to: Date): Prisma.ServiceOrderWhereInput => ({ OR: [{ status: DONE }, { sltsStatus: DONE }], completedDate: { gte: from, lte: to } });
+        const done = (from: Date, to: Date): Prisma.ServiceOrderWhereInput => ({ OR: [{ status: DONE }, { sltsStatus: DONE }], AND: [billedIn({ gte: from, lte: to })] });
         const [openOrders, aged10, aged30, doneCur, donePrev] = await Promise.all([
             prisma.serviceOrder.count({ where: open }),
             prisma.serviceOrder.count({ where: { ...open, receivedDate: { lt: new Date(now.getTime() - 10 * DAY_MS) } } }),
@@ -395,8 +396,8 @@ export class CompanyHealthService {
         try {
             const months = lastMonths(now, 6);
             const rows = await prisma.$queryRawUnsafe<{ m: string; n: bigint | number }[]>(
-                `SELECT to_char(date_trunc('month', ("completedDate" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Colombo'), 'YYYY-MM') AS m, count(*) AS n FROM "ServiceOrder"
-                 WHERE ("status"::text = ANY($1::text[]) OR "sltsStatus"::text = ANY($1::text[])) AND "completedDate" >= $2::timestamptz AND "completedDate" <= $3::timestamptz GROUP BY 1`,
+                `SELECT to_char(date_trunc('month', (COALESCE("installClosedAt", "completedDate") AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Colombo'), 'YYYY-MM') AS m, count(*) AS n FROM "ServiceOrder"
+                 WHERE ("status"::text = ANY($1::text[]) OR "sltsStatus"::text = ANY($1::text[])) AND COALESCE("installClosedAt", "completedDate") >= $2::timestamptz AND COALESCE("installClosedAt", "completedDate") <= $3::timestamptz GROUP BY 1`,
                 [...SOD_FINANCIAL_COMPLETION_STATUSES] as string[], months[0].start, now,
             );
             const byMonth = new Map(rows.map((r) => [r.m, Number(r.n)]));

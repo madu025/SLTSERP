@@ -1,3 +1,4 @@
+import { billedIn } from '@/lib/billing-date';
 import { InventoryRepository } from '@/repositories/inventory.repository';
 import { ContractorRepository } from '@/repositories/contractor.repository';
 import { ServiceOrderRepository } from '@/repositories/service-order.repository';
@@ -106,7 +107,7 @@ export class AutomationService {
         const end = endOfDay(today);
 
         const [completed, returned] = await Promise.all([
-            ServiceOrderRepository.count({ where: { sltsStatus: 'COMPLETED', completedDate: { gte: start, lte: end } } }),
+            ServiceOrderRepository.count({ where: { sltsStatus: 'COMPLETED', AND: [billedIn({ gte: start, lte: end })] } }),
             ServiceOrderRepository.count({ where: { sltsStatus: 'RETURN', returnedAt: { gte: start, lte: end } } })
         ]);
 

@@ -1,3 +1,4 @@
+import { billedIn } from '@/lib/billing-date';
 import { RBAC_PERMISSIONS } from '@/config/rbac-permissions';
 import { deriveEffectivePermissions } from '@/lib/effective-permissions';
 import { resolveOpmcScope } from '@/lib/opmc-scope';
@@ -240,13 +241,13 @@ export class ServiceOrderDashboardService {
         // YTD completed: for revenue/financial aggregates (revenue recognized on completion)
         const ytdCompletedWhere: Prisma.ServiceOrderWhereInput = {
             ...whereClause,
-            completedDate: { gte: firstDayOfYear, lte: lastDayOfYear }
+            AND: [billedIn({ gte: firstDayOfYear, lte: lastDayOfYear })]
         };
 
         // Year-to-date summary (canonical date per status — no OR double-counting)
         const [ytdTotal, ytdCompleted, ytdReturned] = await Promise.all([
             prisma.serviceOrder.count({ where: { ...whereClause, receivedDate: { gte: firstDayOfYear, lte: lastDayOfYear } } }),
-            prisma.serviceOrder.count({ where: { ...whereClause, ...financialCompletionWhere, completedDate: { gte: firstDayOfYear, lte: lastDayOfYear } } }),
+            prisma.serviceOrder.count({ where: { ...whereClause, ...financialCompletionWhere, AND: [billedIn({ gte: firstDayOfYear, lte: lastDayOfYear })] } }),
             prisma.serviceOrder.count({ where: { ...whereClause, sltsStatus: 'RETURN', returnedAt: { gte: firstDayOfYear, lte: lastDayOfYear } } }),
         ]);
 
@@ -260,7 +261,7 @@ export class ServiceOrderDashboardService {
             }),
             prisma.serviceOrder.groupBy({
                 by: ['opmcId'],
-                where: { ...whereClause, ...financialCompletionWhere, completedDate: { gte: firstDayOfYear, lte: lastDayOfYear } },
+                where: { ...whereClause, ...financialCompletionWhere, AND: [billedIn({ gte: firstDayOfYear, lte: lastDayOfYear })] },
                 _count: { _all: true },
                 _sum: { revenueAmount: true },
             }),
@@ -313,7 +314,7 @@ export class ServiceOrderDashboardService {
         ] = await Promise.all([
             Promise.all([
                 prisma.serviceOrder.count({ where: { ...monthlyWhere } }),
-                prisma.serviceOrder.count({ where: { ...whereClause, ...financialCompletionWhere, completedDate: { gte: firstDayOfMonth, lte: lastDayOfMonth } } }),
+                prisma.serviceOrder.count({ where: { ...whereClause, ...financialCompletionWhere, AND: [billedIn({ gte: firstDayOfMonth, lte: lastDayOfMonth })] } }),
                 prisma.serviceOrder.count({ where: { ...whereClause, ...openWhere, receivedDate: { gte: firstDayOfMonth, lte: lastDayOfMonth } } }),
                 prisma.serviceOrder.count({ where: { ...whereClause, sltsStatus: 'RETURN', returnedAt: { gte: firstDayOfMonth, lte: lastDayOfMonth } } }),
             ]).then(([total, completed, pending, returned]) => [
@@ -458,7 +459,7 @@ export class ServiceOrderDashboardService {
 
         const statusBreakdownRaw = await prisma.serviceOrder.groupBy({
             by: ['status'],
-            where: { ...whereClause, ...financialCompletionWhere, completedDate: { gte: firstDayOfMonth, lte: lastDayOfMonth } },
+            where: { ...whereClause, ...financialCompletionWhere, AND: [billedIn({ gte: firstDayOfMonth, lte: lastDayOfMonth })] },
             _count: { _all: true }
         });
 

@@ -1,3 +1,4 @@
+import { billedIn } from '@/lib/billing-date';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { SOD_TURNAROUND_SLA_DAYS } from '@/lib/constants/sod-constants';
@@ -54,7 +55,7 @@ export class AreaOverviewService {
         const [areas, open, done, returnedRaw, slaRows] = await Promise.all([
             prisma.oPMC.findMany({ where: { id: { in: allScope } }, select: { rtom: true, name: true }, orderBy: { rtom: 'asc' } }),
             prisma.serviceOrder.groupBy({ by: ['contractorId'], where: { ...area, sltsStatus: { in: [...IN_HAND] }, status: { notIn: ['COMPLETED', 'INSTALL_CLOSED', 'RETURN', 'DISAPPEARED'] } }, _count: { _all: true }, _min: { receivedDate: true } }),
-            prisma.serviceOrder.groupBy({ by: ['contractorId'], where: { ...area, sltsStatus: { in: [...FINISHED] }, completedDate: { gte: from, lt: to } }, _count: { _all: true } }),
+            prisma.serviceOrder.groupBy({ by: ['contractorId'], where: { ...area, sltsStatus: { in: [...FINISHED] }, AND: [billedIn({ gte: from, lt: to })] }, _count: { _all: true } }),
             prisma.serviceOrder.groupBy({ by: ['contractorId', 'returnReason'], where: { ...area, sltsStatus: 'RETURN', returnedAt: { gte: from, lt: to } }, _count: { _all: true } }),
             // Orders completed in the month within the target days of being received, per contractor (orders with a missing or impossible date are left out).
             prisma.$queryRaw<Array<{ cid: string; total: number; within: number }>>(Prisma.sql`
