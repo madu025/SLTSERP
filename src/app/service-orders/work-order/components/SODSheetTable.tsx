@@ -63,6 +63,19 @@ interface SODSheetTableProps {
     onTickPhotos?: (order: ServiceOrder, checked: boolean) => void;
 }
 
+/** Where the SLT portal has moved the order to, beside the customer so the SO number keeps its room. */
+function PortalStatusMark({ order }: { order: { portalStatus?: string | null; portalStatusAt?: string | Date | null } }) {
+    if (!order.portalStatus || !PAST_INSTALL_CLOSE.includes(order.portalStatus)) return null;
+    return (
+        <span
+            className="mr-1.5 inline-block rounded border border-slate-600 bg-slate-100 px-1 text-[8px] font-black uppercase text-slate-900 whitespace-nowrap align-middle cursor-help"
+            title={`SLT portal: ${portalStatusLabel(order.portalStatus)}${order.portalStatusAt ? `, ${new Date(order.portalStatusAt).toLocaleDateString("en-GB")}` : ""}`}
+        >
+            {portalStatusLabel(order.portalStatus)}
+        </span>
+    );
+}
+
 function getSlaAgingBadge(receivedDate?: Date | string | null) {
     if (!receivedDate) return { text: 'N/A', days: 0, category: 'UNKNOWN', className: 'text-slate-500', rowClassName: '' };
     const recDate = new Date(receivedDate);
@@ -1135,14 +1148,6 @@ Received ${fmtColomboDate(order.receivedDate)}` : ""}`
                                                     MANUAL
                                                 </span>
                                             )}
-                                            {order.portalStatus && PAST_INSTALL_CLOSE.includes(order.portalStatus) && (
-                                                <span
-                                                    className="px-1.5 py-0.5 text-[8px] font-black uppercase rounded-md border border-slate-600 bg-slate-100 text-slate-900 shrink-0 whitespace-nowrap cursor-help"
-                                                    title={`SLT portal: ${portalStatusLabel(order.portalStatus)}${order.portalStatusAt ? `, ${new Date(order.portalStatusAt).toLocaleDateString("en-GB")}` : ""}`}
-                                                >
-                                                    {portalStatusLabel(order.portalStatus)}
-                                                </span>
-                                            )}
                                             {order.replacedBy && (
                                                 <span
                                                     className={`${oneLine ? "p-0.5" : "px-1.5 py-0.5"} text-[8px] font-black uppercase rounded-md border border-slate-600 bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-100 shrink-0 inline-flex items-center gap-1 cursor-help`}
@@ -1230,12 +1235,12 @@ Received ${fmtColomboDate(order.receivedDate)}` : ""}`
                                         )}
                                         {isColumnVisible('customerName') && (sheet ? (
                                         <td className="px-2 border-r border-border/15 text-[10px] text-foreground font-bold truncate" title={`${order.customerName || "-"}${order.address ? `\n${order.address}` : ""}`}>
-                                            {order.customerName || "-"}
+                                            <PortalStatusMark order={order} />{order.customerName || "-"}
                                         </td>
                                         ) : (
                                         <td className="px-2 border-r border-border/15 py-1 text-[10px] text-foreground" title={`${order.customerName || ""} - ${order.address || ""}`}>
                                             <div className="max-w-[175px] flex flex-col gap-0.5">
-                                                <span className="font-bold truncate leading-tight">{order.customerName || "-"}</span>
+                                                <span className="font-bold truncate leading-tight"><PortalStatusMark order={order} />{order.customerName || "-"}</span>
                                                 {order.address && <span className="text-muted-foreground font-normal truncate leading-tight">{order.address}</span>}
                                             </div>
                                         </td>
