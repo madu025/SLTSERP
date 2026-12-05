@@ -8,6 +8,7 @@ import { replacedOrderOf, replacingOrderOf } from '@/lib/sod-replacement';
 import { isValidUuid } from '@/lib/uuid';
 import { UUID } from '@/types/common';
 import { SOD_PAT_OK, SOD_READY_STAGES } from '@/lib/sod-approval-rules';
+import { isSodSortKey, matchesColumnFilters, sortSodRows, SOD_DB_COLUMN_FILTERS, SodViewRow } from '@/lib/sod-table-view';
 
 interface ServiceOrderItemWithIptv {
     id: UUID;
@@ -375,11 +376,38 @@ export class SODQueryService {
 
         const orderBy: Prisma.ServiceOrderOrderByWithRelationInput[] = [primaryOrderBy, { id: 'desc' }];
 
+        // A column sort, or a filter on a column the database cannot match as shown, is worked out over ALL matching
+        // orders; only then is the page cut. Sorting one loaded page reordered those 50 rows and left the rest unsorted.
+        const sortKey = params.sortKey && isSodSortKey(params.sortKey) ? params.sortKey : null;
+        const viewFilters = Object.fromEntries(Object.entries(columnFilters ?? {}).filter(([k, v]) => v && isSodSortKey(k) && !SOD_DB_COLUMN_FILTERS.includes(k)));
+        // newest first by creation is what the database already does
+        const sortInView = !!sortKey && !(sortKey === 'createdAt' && params.sortDir !== 'asc');
+        let viewIds: string[] | null = null;
+        let viewTotal = 0;
+        if (!cursor && (sortInView || Object.keys(viewFilters).length > 0)) {
+            const light = await (prisma.serviceOrder as unknown as { findMany: (args: unknown) => Promise<SodViewRow[]> }).findMany({
+                where: whereClause,
+                select: {
+                    id: true, soNum: true, status: true, sltsStatus: true, completedDate: true, installClosedAt: true,
+                    portalCompletedAt: true, returnedAt: true, statusDate: true, receivedDate: true, scheduledDate: true,
+                    createdAt: true, customerName: true, voiceNumber: true, ontSerialNumber: true, orderType: true, dp: true,
+                    comments: true, returnReason: true,
+                    contractor: { select: { name: true } },
+                    team: { select: { name: true } },
+                },
+                orderBy,
+            });
+            const kept = light.filter((row) => matchesColumnFilters(row, viewFilters, filter ?? 'pending'));
+            const sorted = sortKey ? sortSodRows(kept, sortKey, params.sortDir ?? 'desc', filter ?? 'pending') : kept;
+            viewTotal = sorted.length;
+            viewIds = sorted.slice((page - 1) * limit, page * limit).map((row) => row.id);
+        }
+
         // Run queries (using optimized summaryWhereClause for metrics queries)
-        const [total, items, statusGroups, contractorCount, appointmentCount, opmcGroups, hoGroups, sltGroups, returnCount, missingCount, pendingExclMissing] = await Promise.all([
+        const [dbTotal, pageItems, statusGroups, contractorCount, appointmentCount, opmcGroups, hoGroups, sltGroups, returnCount, missingCount, pendingExclMissing] = await Promise.all([
             prisma.serviceOrder.count({ where: whereClause }),
             (prisma.serviceOrder as unknown as { findMany: (args: unknown) => Promise<ServiceOrderItemWithIptv[]> }).findMany({
-                where: whereClause,
+                where: viewIds ? { id: { in: viewIds } } : whereClause,
                 select: {
                     portalStatus: true,
                     portalStatusAt: true,
@@ -468,7 +496,7 @@ export class SODQueryService {
                     }
                 },
                 orderBy,
-                skip,
+                skip: viewIds ? 0 : skip,
                 take: limit,
                 cursor: cursor ? { id: cursor } : undefined,
             }),
@@ -536,6 +564,10 @@ export class SODQueryService {
                 : Promise.resolve(null)
         ]);
 
+        const total = viewIds ? viewTotal : dbTotal;
+        const position = new Map((viewIds ?? []).map((id, i) => [id, i]));
+        const items = viewIds ? [...pageItems].sort((a, b) => position.get(a.id as string)! - position.get(b.id as string)!) : pageItems;
+
         // Pending / Disappeared lists: say when an order's SO number was replaced by a new one for the same connection
         const replacedBy = new Map<string, { soNum: string; sltsStatus: string }>();
         const replaces = new Map<string, string>();
@@ -582,7 +614,7 @@ export class SODQueryService {
                 nextCursor: items.length === limit ? items[items.length - 1].id : undefined
             },
             summary: {
-                totalSod: pendingExclMissing ?? total,
+                totalSod: (Object.keys(viewFilters).length === 0 ? pendingExclMissing : null) ?? total,
                 contractorAssigned: contractorCount,
                 appointments: appointmentCount,
                 missingCount,

@@ -38,6 +38,8 @@ export const GET = apiHandler(async (request, params) => {
         missingOnly: searchParams.get('missing') === '1',
         check: searchParams.get('check') || undefined,
         columnFilters,
+        sortKey: searchParams.get('sortKey') || undefined,
+        sortDir: searchParams.get('sortDir') === 'asc' ? 'asc' as const : 'desc' as const,
         page: parseInt(searchParams.get('page') || '1'),
         limit: parseInt(searchParams.get('limit') || '50'),
         cursor: searchParams.get('cursor') || undefined,

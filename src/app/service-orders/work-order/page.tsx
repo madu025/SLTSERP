@@ -4,7 +4,7 @@ import { passPortalMaterial } from "./components/PortalMaterialCell";
 import React, { useState, useEffect, Suspense } from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import Sidebar from "@/components/Sidebar";
 import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,7 @@ interface OPMC {
 
 import { useSODOperations } from "./hooks/useSODOperations";
 import { useSODTable } from "./hooks/useSODTable";
+import { shownCompletedDate } from "@/lib/sod-dates";
 import { SODSummary } from "./components/SODSummary";
 import { SODSheetTable } from "./components/SODSheetTable";
 import { useTableColumnSettings } from "@/hooks/useTableColumnSettings";
@@ -85,6 +86,12 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
     // The check on finished orders: '' = all, 'waiting', 'nocontractor', 'ready'
     const [checkFilter, setCheckFilter] = useState(['waiting', 'nocontractor', 'ready'].includes(urlCheck ?? '') ? (urlCheck as string) : '');
     const [columnFilters, setColumnFilters] = useState<Record<string, string>>({});
+    // Typing under a heading asks the server once the typing pauses
+    const [debouncedColumnFilters, setDebouncedColumnFilters] = useState<Record<string, string>>({});
+    useEffect(() => {
+        const timer = setTimeout(() => setDebouncedColumnFilters(columnFilters), 400);
+        return () => clearTimeout(timer);
+    }, [columnFilters]);
     const [sortConfig, setSortConfig] = useState<{ key: keyof ServiceOrder; direction: "asc" | "desc" } | null>({
         key: filterType === 'completed' || filterType === 'install_closed' || filterType === 'return' ? 'completedDate' : (filterType === 'disappeared' ? 'statusDate' : 'createdAt'),
         direction: "desc"
@@ -181,7 +188,7 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
     });
 
     // Serialize columnFilters for stable query key (prevents unnecessary refetches)
-    const columnFiltersKey = React.useMemo(() => JSON.stringify(columnFilters), [columnFilters]);
+    const columnFiltersKey = React.useMemo(() => JSON.stringify(debouncedColumnFilters), [debouncedColumnFilters]);
 
     const { data: qData, isLoading: isLoadingOrders, isError, refetch } = useQuery<{ items: ServiceOrder[], summary: { totalSod: number, contractorAssigned: number, appointments: number, statusBreakdown: Record<string, number>, missingCount?: number }, meta?: { total: number, totalPages: number, page: number } }>({
         queryKey: ["service-orders", selectedRtomId, filterType, selectedMonth, selectedYear, debouncedSearchTerm, statusFilter, patFilter, matFilter, offlineOnly, missingOnly, checkFilter, columnFiltersKey, currentPage, sortConfig],
@@ -195,7 +202,9 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
             const matParam = (matFilter ? `&matFilter=${matFilter}` : '') + (offlineOnly ? '&offline=1' : '') + (missingOnly ? '&missing=1' : '') + (checkFilter ? `&check=${checkFilter}` : '');
             const columnFiltersParam = columnFiltersKey !== '{}' ? `&columnFilters=${encodeURIComponent(columnFiltersKey)}` : '';
 
-            const res = await fetch(`/api/service-orders?rtomId=${selectedRtomId}&filter=${filterType}${monthParam}${yearParam}${searchParam}${statusParam}${patParam}${matParam}${columnFiltersParam}&page=${currentPage}&limit=${PAGE_LIMIT}&_t=${Date.now()}`, {
+            const sortParam = sortConfig ? `&sortKey=${String(sortConfig.key)}&sortDir=${sortConfig.direction}` : '';
+
+            const res = await fetch(`/api/service-orders?rtomId=${selectedRtomId}&filter=${filterType}${monthParam}${yearParam}${searchParam}${statusParam}${patParam}${matParam}${columnFiltersParam}${sortParam}&page=${currentPage}&limit=${PAGE_LIMIT}&_t=${Date.now()}`, {
                 cache: 'no-store',
                 headers: {
                     'Pragma': 'no-cache',
@@ -209,7 +218,9 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
             }
             return json as { items: ServiceOrder[], summary: { totalSod: number, contractorAssigned: number, appointments: number, statusBreakdown: Record<string, number>, missingCount?: number }, meta?: { total: number, totalPages: number, page: number } };
         },
-        enabled: !!selectedRtomId
+        enabled: !!selectedRtomId,
+        // keep the table (and the cursor in a filter box) on screen while the next page or filter loads
+        placeholderData: keepPreviousData
     });
 
     const { data: contractors = [] } = useQuery<Contractor[]>({
@@ -271,6 +282,13 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
 
     const { selectedIds, setSelectedIds, toggleSelect, toggleAll, isAllSelected } = useSODTable(serviceOrders);
 
+    // Ticked orders are those on screen: another page or filter clears them, so a bulk action never reaches unseen rows
+    const shownIds = serviceOrders.map(o => o.id).sort().join(',');
+    useEffect(() => {
+        const timer = setTimeout(() => setSelectedIds(new Set()), 0);
+        return () => clearTimeout(timer);
+    }, [shownIds, setSelectedIds]);
+
     useEffect(() => {
         // Only set default if one isn't already set and we have OPMCs
         if (safeOpmcs.length > 0 && !selectedRtomId && !hasSetDefault.current) {
@@ -308,6 +326,12 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
             }
         }
     }, [urlRtom, safeOpmcs]);
+
+    // Another RTOM or list starts at its first page
+    useEffect(() => {
+        const timer = setTimeout(() => setCurrentPage(1), 0);
+        return () => clearTimeout(timer);
+    }, [selectedRtomId, filterType]);
 
     // Reset currentPage when columnFilters change
     useEffect(() => {
@@ -448,16 +472,19 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
             const searchParam = debouncedSearchTerm ? `&search=${encodeURIComponent(debouncedSearchTerm)}` : '';
             const statusParam = statusFilter ? `&statusFilter=${statusFilter}` : '';
             const patParam = patFilter ? `&patFilter=${patFilter}` : '';
-            const matParam = (matFilter ? `&matFilter=${matFilter}` : '') + (offlineOnly ? '&offline=1' : '') + (missingOnly ? '&missing=1' : '');
+            const matParam = (matFilter ? `&matFilter=${matFilter}` : '') + (offlineOnly ? '&offline=1' : '') + (missingOnly ? '&missing=1' : '') + (checkFilter ? `&check=${checkFilter}` : '')
+                + (Object.values(columnFilters).some(Boolean) ? `&columnFilters=${encodeURIComponent(JSON.stringify(columnFilters))}` : '')
+                + (sortConfig ? `&sortKey=${String(sortConfig.key)}&sortDir=${sortConfig.direction}` : '');
             const res = await fetch(`/api/service-orders?rtomId=${selectedRtomId}&filter=${filterType}${monthParam}${yearParam}${searchParam}${statusParam}${patParam}${matParam}&page=1&limit=10000`, { cache: 'no-store' });
             const json = await res.json();
             const allOrders: ServiceOrder[] = Array.isArray(json?.items) ? json.items : [];
             if (allOrders.length === 0) { toast.dismiss(); toast.error("No data to export"); return; }
-            const headers = ["SO Number", "Customer", "Voice Number", "Status", "SLTS Status", "Contractor", "LEA", "Package", "Completed Date", "Revenue", "Contractor Amount"];
+            const headers = ["SO Number", "Customer", "Voice Number", "Status", "SLTS Status", "Contractor", "LEA", "Package", "Install Closed Date", "Completed Date", "Revenue", "Contractor Amount"];
             const rows = allOrders.map(o => [
                 o.soNum, o.customerName || "", o.voiceNumber || "", o.status, o.sltsStatus,
                 o.contractor?.name || o.directTeam || "", o.lea || "", o.package || "",
-                o.completedDate ? new Date(o.completedDate).toLocaleDateString('en-GB') : "",
+                (o.installClosedAt ?? o.completedDate) ? new Date((o.installClosedAt ?? o.completedDate)!).toLocaleDateString('en-GB', { timeZone: 'Asia/Colombo' }) : "",
+                shownCompletedDate(o) ? new Date(shownCompletedDate(o)!).toLocaleDateString('en-GB', { timeZone: 'Asia/Colombo' }) : "",
                 o.revenueAmount ?? "", o.contractorAmount ?? ""
             ]);
             const csv = [headers.join(","), ...rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(","))].join("\n");
@@ -480,6 +507,7 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
         let direction: "asc" | "desc" = "asc";
         if (sortConfig && sortConfig.key === key && sortConfig.direction === "asc") direction = "desc";
         setSortConfig({ key, direction });
+        setCurrentPage(1);
     };
 
     return (
@@ -703,7 +731,7 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
                                         </Button>
                                     </div>
                                 </div>
-                            ) : serviceOrders.length === 0 ? (
+                            ) : serviceOrders.length === 0 && Object.values(columnFilters).every(v => !v) ? (
                                 /* Professional Empty State */
                                 <div className="flex items-center justify-center h-full flex-1">
                                     <div className="text-center max-w-[300px]">

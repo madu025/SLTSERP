@@ -192,6 +192,7 @@ export function SODSheetTable(props: SODSheetTableProps) {
         try { window.localStorage.setItem("sod-sheet-density", c ? "comfortable" : "compact"); } catch { /* not stored */ }
     };
 
+    // Column filters and sort are applied by the server, over every page
     const filteredAndSortedOrders = useMemo(() => {
         let result = [...orders];
         if (sheet && openChecks.length > 0) {
@@ -201,75 +202,8 @@ export function SODSheetTable(props: SODSheetTableProps) {
             });
         }
 
-        // Client-side filtering only for fields NOT handled server-side
-        // Server-side handles: sltsStatus, contractorId, teamId, voiceNumber, customerName, soNum, ontSerialNumber
-        // Client-side handles: completedDate, statusDate, scheduledDate, returnReason
-        for (const [key, filterValue] of Object.entries(columnFilters)) {
-            if (!filterValue) continue;
-            // Skip server-side filtered fields
-            if (['sltsStatus', 'contractorId', 'teamId', 'voiceNumber', 'customerName', 'soNum', 'ontSerialNumber'].includes(key)) continue;
-            
-            const lowerFilter = filterValue.toLowerCase();
-            result = result.filter(order => {
-                if (key === "completedDate") {
-                    const dateStr = fmtColomboDate(order.completedDate);
-                    return dateStr.includes(filterValue);
-                }
-                if (key === "statusDate") {
-                    const dateStr = fmtColomboDate(order.statusDate);
-                    return dateStr.includes(filterValue);
-                }
-                if (key === "scheduledDate") {
-                    const dateStr = order.scheduledDate ? new Date(order.scheduledDate).toLocaleDateString("en-GB") : "";
-                    return dateStr.includes(filterValue);
-                }
-                if (key === "returnReason") {
-                    const reason = order.returnReason || "";
-                    return reason.toLowerCase().includes(lowerFilter);
-                }
-                if (key === "status") {
-                    // Filter must match the displayed computed badge, not the raw workflow field
-                    return getComputedSodStatus(order).toLowerCase().includes(lowerFilter);
-                }
-                
-                const val = order[key as keyof ServiceOrder];
-                if (val === null || val === undefined) return false;
-                return String(val).toLowerCase().includes(lowerFilter);
-            });
-        }
-
-        if (sortConfig) {
-            const { key, direction } = sortConfig;
-            result.sort((a, b) => {
-                let aVal = a[key];
-                let bVal = b[key];
-
-                if (aVal === null || aVal === undefined) aVal = "";
-                if (bVal === null || bVal === undefined) bVal = "";
-
-                // Date fields: sort by exact timestamp so latest dates always appear first in desc
-                if (key === 'completedDate' || key === 'statusDate' || key === 'receivedDate' || key === 'createdAt' || key === 'scheduledDate' || key === 'opmcPatDate' || key === 'hoPatDate') {
-                    const timeA = aVal ? new Date(aVal as string | Date).getTime() : 0;
-                    const timeB = bVal ? new Date(bVal as string | Date).getTime() : 0;
-                    if (timeA !== timeB) {
-                        return direction === "asc" ? timeA - timeB : timeB - timeA;
-                    }
-                }
-
-                if (typeof aVal === "number" && typeof bVal === "number") {
-                    return direction === "asc" ? aVal - bVal : bVal - aVal;
-                }
-
-                const aStr = String(aVal);
-                const bStr = String(bVal);
-                return direction === "asc"
-                    ? aStr.localeCompare(bStr, undefined, { numeric: true, sensitivity: "base" })
-                    : bStr.localeCompare(aStr, undefined, { numeric: true, sensitivity: "base" });
-            });
-        }
-
         return result;
-    }, [orders, columnFilters, sortConfig, sheet, openChecks]);
+    }, [orders, sheet, openChecks]);
 
 
     const handleSaveField = async (orderId: string, fieldName: string, value: unknown) => {
@@ -587,7 +521,7 @@ export function SODSheetTable(props: SODSheetTableProps) {
             {oneLine && (
                 <div className="sticky left-0 z-30 flex flex-wrap items-center gap-2 border-b border-border/30 bg-card px-2 py-1 text-[11px] text-slate-800 dark:text-slate-200">
                     {pendingSheet ? (
-                        <span className="text-slate-700 dark:text-slate-300">Click a heading to sort. Type under a heading to filter the loaded orders.</span>
+                        <span className="text-slate-700 dark:text-slate-300">Click a heading to sort. Type under a heading to filter. Both work across all pages.</span>
                     ) : openChecks.length > 0 ? (
                         <>
                             <span className="font-semibold">
@@ -635,7 +569,22 @@ export function SODSheetTable(props: SODSheetTableProps) {
                         {filterType === "completed" || filterType === "install_closed" ? (
                             <>
                                 {filterType === "completed" && (
-                                <th className="w-[110px] px-2 py-1.5 border-r border-border/20 align-top" title="The date the order is billed by; the month filter uses it">Install Closed Date</th>
+                                <th className="w-[110px] px-2 py-1.5 border-r border-border/20 align-top" title="The date the order is billed by; the month filter uses it">
+                                    <div className="flex flex-col gap-1">
+                                        <div className="flex items-center justify-between cursor-pointer hover:text-foreground transition-colors" onClick={() => onSort("installClosedAt")}>
+                                            <span>Install Closed Date</span>
+                                            {sortConfig?.key === "installClosedAt" && (sortConfig.direction === "asc" ? "▲" : "▼")}
+                                        </div>
+                                        <input
+                                            type="text"
+                                            placeholder="DD/MM/YYYY"
+                                            value={columnFilters.installClosedAt || ""}
+                                            onChange={(e) => setColumnFilters(prev => ({ ...prev, installClosedAt: e.target.value }))}
+                                            onClick={(e) => e.stopPropagation()}
+                                            className="h-5 px-1 py-0.5 text-[8.5px] w-full bg-background border border-border/40 rounded focus:border-primary focus:outline-none placeholder:opacity-50 font-mono font-normal text-foreground"
+                                        />
+                                    </div>
+                                </th>
                                 )}
                                 {isColumnVisible('completedDate') && (
                                 <th className="w-[110px] px-2 py-1.5 border-r border-border/20 text-emerald-450 dark:text-emerald-400">

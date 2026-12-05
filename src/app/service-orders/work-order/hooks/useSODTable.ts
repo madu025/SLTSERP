@@ -16,15 +16,16 @@ export function useSODTable(items: ServiceOrder[]) {
         setSelectedIds(newSelected);
     };
 
+    const isAllSelected = items.length > 0 && items.every(i => selectedIds.has(i.id));
+
     const toggleAll = () => {
-        if (selectedIds.size === items.length) {
+        if (isAllSelected) {
             setSelectedIds(new Set());
         } else {
             setSelectedIds(new Set(items.map(i => i.id)));
         }
     };
 
-    const isAllSelected = items.length > 0 && selectedIds.size === items.length;
     const isSomeSelected = selectedIds.size > 0 && selectedIds.size < items.length;
 
     return {

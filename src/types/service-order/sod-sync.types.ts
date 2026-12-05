@@ -81,6 +81,9 @@ export interface GetServiceOrdersParams {
     /** Finished orders: 'waiting' (still to be checked), 'nocontractor', 'ready' (passed for invoicing). */
     check?: string;
     columnFilters?: Record<string, string>;
+    /** Column sort, applied to all matching orders before paging. */
+    sortKey?: string;
+    sortDir?: 'asc' | 'desc';
     page?: number;
     limit?: number;
     cursor?: string;
