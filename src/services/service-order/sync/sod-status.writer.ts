@@ -284,7 +284,13 @@ export async function applySodStatus(input: {
     if (next.status !== undefined && next.status) data.status = workflowStatusFor(next.status, incoming ?? stored.sltsStatus) as ServiceOrderStatus;
 
     if (isTerminalIncoming) {
-        const completed = next.completionDateUnknown ? storedDate : requestedCompleted ?? anchorDate ?? storedDate ?? new Date();
+        let completed = next.completionDateUnknown ? storedDate : requestedCompleted ?? anchorDate ?? storedDate ?? new Date();
+        // Until the portal completes it, an install-closed order's completedDate is its install close: a feed that repeats the
+        // status later does not move it, and a completion with no known date starts from it
+        const fromFeed = actor !== 'USER' && actor !== 'API';
+        const repeatedInstallClose = fromFeed && incoming === SodStatus.INSTALL_CLOSED;
+        const undatedCompletion = !!next.completionDateUnknown && incoming === SodStatus.COMPLETED && stored.sltsStatus === SodStatus.INSTALL_CLOSED;
+        if (stored.installClosedAt && !stored.portalCompletedAt && (repeatedInstallClose || undatedCompletion)) completed = stored.installClosedAt;
         if (asTime(storedDate) !== asTime(completed)) data.completedDate = completed;
         // The install close keeps its own date: portal completion moves completedDate later.
         if (incoming === SodStatus.INSTALL_CLOSED && !stored.installClosedAt && completed) data.installClosedAt = completed;

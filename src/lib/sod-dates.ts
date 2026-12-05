@@ -62,8 +62,8 @@ export function completionFromLog(
 }
 
 /**
- * The Completed Date column: the portal's completion when it was read. An order still INSTALL_CLOSED here holds its install
- * close in completedDate, so that is not shown as a completion.
+ * The Completed Date column: the portal's completion when it was read. An order still INSTALL_CLOSED here has no other
+ * completion date.
  */
 export function shownCompletedDate(order: {
     sltsStatus?: string | null; completedDate?: Date | string | null; installClosedAt?: Date | string | null; portalCompletedAt?: Date | string | null;
@@ -75,6 +75,8 @@ export function shownCompletedDate(order: {
             && new Date(order.completedDate).getTime() === new Date(order.installClosedAt).getTime();
         return isWorkDate ? null : order.completedDate ?? null;
     }
+    // not completed here: a completedDate moved by a later install close update is not a completion
+    if (order.sltsStatus === 'INSTALL_CLOSED') return null;
     const movedOn = !!order.installClosedAt && !!order.completedDate && new Date(order.completedDate) > new Date(order.installClosedAt);
     return movedOn ? order.completedDate ?? null : null;
 }

@@ -33,6 +33,10 @@ import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn, formatSLTDateTime, formatSLTDate } from "@/lib/utils";
 import PortalMaterialsPanel from "./PortalMaterialsPanel";
+import { shownCompletedDate } from "@/lib/sod-dates";
+
+// a returned order keeps its own date under "Returned Date"
+const completedOrReturned = (o: Parameters<typeof shownCompletedDate>[0]) => (o.sltsStatus === "RETURN" ? o.completedDate : shownCompletedDate(o));
 
 interface DetailModalProps {
     isOpen: boolean;
@@ -84,7 +88,7 @@ export default function DetailModal({ isOpen, onClose, selectedOrder }: DetailMo
             ["SO Number", o.soNum], ["SLTS Status", o.sltsStatus], ["Status", o.status], ["Customer Name", o.customerName], ["Voice Number", o.voiceNumber],
             ["Service Type", o.serviceType], ["Order Type", o.orderType], ["Package", o.package], ["DP", o.dp], ["RTOM", o.rtom], ["LEA", o.lea],
             ["IPTV Number", o.iptv], ["WORO Task", o.woroTaskName], ["Tech Contact", o.techContact], ["Sales Person", o.sales],
-            ["Received Date", day(o.receivedDate)], ["Status Date", day(o.statusDate)], ["Completed Date", day(o.completedDate)],
+            ["Received Date", day(o.receivedDate)], ["Status Date", day(o.statusDate)], ["Completed Date", day(shownCompletedDate(o))],
             ["Return Reason", o.returnReason], ["Address", o.address],
         ];
         const history = (o.statusHistory ?? []) as { status?: string; statusDate?: string; createdAt?: string }[];
@@ -196,11 +200,11 @@ ${history.length ? `<h2>Work History</h2><table><tr><th>Status</th><th>Date</th>
                                 )}
                                 {coreOrder?.completionMode && <DetailItem icon={<Activity className="w-3.5 h-3.5" />} label="Completion Mode" value={coreOrder.completionMode} />}
 
-                                {coreOrder?.completedDate && (
+                                {coreOrder && completedOrReturned(coreOrder) && (
                                     <DetailItem
                                         icon={<Clock className="w-3.5 h-3.5" />}
                                         label={coreOrder.sltsStatus === 'RETURN' ? "Returned Date" : "Completed Date"}
-                                        value={formatSLTDateTime(coreOrder.completedDate)}
+                                        value={formatSLTDateTime(completedOrReturned(coreOrder)!)}
                                         isBold
                                     />
                                 )}
@@ -422,10 +426,10 @@ ${history.length ? `<h2>Work History</h2><table><tr><th>Status</th><th>Date</th>
                                                     <span className="text-xs font-bold text-blue-700">{new Date(coreOrder.scheduledDate).toLocaleDateString()} {coreOrder.scheduledTime && `@ ${coreOrder.scheduledTime}`}</span>
                                                 </div>
                                             )}
-                                            {coreOrder?.completedDate && (
+                                            {coreOrder && shownCompletedDate(coreOrder) && (
                                                 <div>
                                                     <span className="text-[9px] text-slate-400 uppercase font-black block">Completed</span>
-                                                    <span className="text-xs font-bold text-emerald-700">{new Date(coreOrder.completedDate).toLocaleDateString()}</span>
+                                                    <span className="text-xs font-bold text-emerald-700">{new Date(shownCompletedDate(coreOrder)!).toLocaleDateString()}</span>
                                                 </div>
                                             )}
                                         </div>

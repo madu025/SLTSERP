@@ -40,7 +40,7 @@ test('the Completed Date column never shows an install close as a completion', (
     const completed = d('2026-10-03T10:00:00Z');
     assert.equal(shownCompletedDate({ sltsStatus: 'INSTALL_CLOSED', completedDate: installed, installClosedAt: installed }), null);
     assert.equal(shownCompletedDate({ sltsStatus: 'INSTALL_CLOSED', completedDate: installed, installClosedAt: null }), null);
-    assert.equal(shownCompletedDate({ sltsStatus: 'INSTALL_CLOSED', completedDate: completed, installClosedAt: installed }), completed);
+    assert.equal(shownCompletedDate({ sltsStatus: 'INSTALL_CLOSED', completedDate: completed, installClosedAt: installed }), null);
     assert.equal(shownCompletedDate({ sltsStatus: 'INSTALL_CLOSED', completedDate: installed, portalCompletedAt: completed }), completed);
     assert.equal(shownCompletedDate({ sltsStatus: 'COMPLETED', completedDate: completed }), completed);
 });
