@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { datesFromPortalLog, portalWorkDate, onPortalCompleted, shownCompletedDate, logSince } from '../../src/lib/sod-dates';
+import { datesFromPortalLog, portalWorkDate, onPortalCompleted, shownCompletedDate, logSince, completionFromLog } from '../../src/lib/sod-dates';
 import { sriLankaMonth } from '../../src/lib/billing-date';
 
 const d = (s: string) => new Date(s);
@@ -61,4 +61,18 @@ test('a completed order whose completedDate is still the install close shows no 
     const installed = d('2026-11-04T10:00:00Z');
     assert.equal(shownCompletedDate({ sltsStatus: 'COMPLETED', completedDate: installed, installClosedAt: d('2026-11-04T10:00:00Z') }), null);
     assert.equal(shownCompletedDate({ sltsStatus: 'COMPLETED', completedDate: installed, installClosedAt: installed, portalCompletedAt: installed }), installed);
+});
+
+test('a completed order with no completion date takes it from the portal log', () => {
+    const installed = d('2026-11-04T10:00:00Z');
+    const completed = d('2026-11-06T10:00:00Z');
+    const log = [line('2026-11-06T10:00:00Z', 'Service Order Completed XX1')];
+    const order = { sltsStatus: 'COMPLETED', completedDate: installed, installClosedAt: installed, portalCompletedAt: null };
+    assert.deepEqual(completionFromLog(order, log), { installClosedAt: installed, completedDate: completed, portalCompletedAt: completed });
+    assert.equal(completionFromLog(order, [line('2026-11-06T10:00:00Z', 'PAT Results Completed CONFIRM')]), null);
+    // a date that is already known, an install close still open here and a completion before this install stay as they are
+    assert.equal(completionFromLog({ ...order, portalCompletedAt: completed }, log), null);
+    assert.equal(completionFromLog({ ...order, completedDate: completed }, log), null);
+    assert.equal(completionFromLog({ ...order, sltsStatus: 'INSTALL_CLOSED' }, log), null);
+    assert.equal(completionFromLog(order, [line('2026-11-01T10:00:00Z', 'Service Order Completed XX1')]), null);
 });

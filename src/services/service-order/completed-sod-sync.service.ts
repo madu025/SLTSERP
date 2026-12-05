@@ -246,10 +246,11 @@ export class CompletedSODSyncService {
 
                                     // Only the status and dates move then: comments, amounts and PAT fields stay as they are
                                     const completingInstallClose = localSOD.sltsStatus === 'INSTALL_CLOSED' && effectiveSltsStatus === SodStatus.COMPLETED;
-                                    // The completion as this pass or an earlier one read it; one dated before the install is not this one
+                                    // The completion first read, else this pass's: a later row can restate the date. One dated before the
+                                    // install is not this one
                                     const installedAt = localSOD.installClosedAt ?? localSOD.completedDate;
-                                    const knownDone = portalDone.get(sltData.SO_NUM) ?? localSOD.portalCompletedAt;
-                                    const portalCompletion = knownDone && (!installedAt || knownDone >= installedAt) ? knownDone : null;
+                                    const portalCompletion = [localSOD.portalCompletedAt, portalDone.get(sltData.SO_NUM)]
+                                        .find((at): at is Date => !!at && (!installedAt || at >= installedAt)) ?? null;
 
                                     const needsDateHealing = isCompletionStatus && (
                                         !localSOD.completedDate ||

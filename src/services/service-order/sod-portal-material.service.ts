@@ -10,7 +10,7 @@ import {
 import { SODPortalDeviationService } from './sod-portal-deviation.service';
 import { sltApiService } from '@/services/slt/slt-api.service';
 import { getSriLankaDayKey } from '@/lib/timezone';
-import { datesFromPortalLog, logSince } from '@/lib/sod-dates';
+import { completionFromLog, datesFromPortalLog, logSince } from '@/lib/sod-dates';
 
 /** One page takes 3-36 s. A pass stops starting reads here, before the next 10 minute run; the rest wait for it. */
 const PASS_BUDGET_MS = 8 * 60 * 1000;
@@ -122,9 +122,39 @@ export class SODPortalMaterialService {
         return SLTPortalAuthService.getOrRefreshCookie();
     }
 
+    /** Dates the completed orders whose stored log already holds the completion. Reads nothing from the portal. */
+    static async fillCompletionDates(): Promise<number> {
+        const parse = (v: string) => sltApiService.parseStatusDate(v);
+        const rows = await prisma.sodPortalMaterial.findMany({
+            where: { fetchedAt: { not: null }, serviceOrder: { sltsStatus: 'COMPLETED', portalCompletedAt: null, installClosedAt: { not: null } } },
+            select: {
+                portalLog: true,
+                serviceOrder: {
+                    select: {
+                        id: true, sltsStatus: true, completedDate: true, installClosedAt: true, portalCompletedAt: true,
+                        statusHistory: { where: { status: 'RETURN' }, orderBy: { statusDate: 'desc' }, take: 1, select: { statusDate: true } },
+                    },
+                },
+            },
+        });
+
+        let filled = 0;
+        for (const { portalLog, serviceOrder: order } of rows) {
+            const log = logSince((portalLog ?? []) as unknown as PortalLogEntry[], order.statusHistory[0]?.statusDate ?? null, parse);
+            const dates = completionFromLog(order, log, parse);
+            if (!dates) continue;
+            await prisma.serviceOrder.update({ where: { id: order.id }, data: dates, select: { id: true } });
+            filled++;
+        }
+        return filled;
+    }
+
     /** One background pass: orders whose next read is due, then orders closed 6+ hours ago that were never read. */
     static async runDue(now: Date = new Date()): Promise<{ read: number; failed: number }> {
         const startedAt = Date.now();
+        const [fillError, filled] = await safe(this.fillCompletionDates());
+        if (fillError) console.warn('[SOD-PORTAL-MATERIAL] Completion dates could not be filled:', fillError.message);
+        else if (filled) console.log(`[SOD-PORTAL-MATERIAL] Completion date filled from the portal log for ${filled} orders`);
         const eligible: Prisma.ServiceOrderWhereInput = {
             OR: [{ completedDate: { gte: PORTAL_MATERIAL_FROM } }, { completedDate: null, statusDate: { gte: PORTAL_MATERIAL_FROM } }],
             AND: [{ OR: [{ installClosedAt: null }, { installClosedAt: { gte: PORTAL_MATERIAL_FROM } }] }],

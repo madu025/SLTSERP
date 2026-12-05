@@ -46,6 +46,22 @@ export function onPortalCompleted(
 }
 
 /**
+ * The completion date of a completed order that has none yet (its completedDate is still the install close), from its portal
+ * log. The portal lists give it only while their row still says Completed. Null when nothing should change.
+ */
+export function completionFromLog(
+    order: { sltsStatus: string | null; completedDate: Date | null; installClosedAt: Date | null; portalCompletedAt: Date | null },
+    log: PortalLogEntry[],
+    parse: (value: string) => Date | null | undefined = (v) => new Date(v),
+): { installClosedAt: Date; completedDate: Date; portalCompletedAt: Date } | null {
+    if (order.portalCompletedAt || order.sltsStatus !== 'COMPLETED' || !order.installClosedAt) return null;
+    if (order.completedDate?.getTime() !== order.installClosedAt.getTime()) return null;
+    const completed = datesFromPortalLog(log, parse)?.completed;
+    const dates = completed ? onPortalCompleted(order, completed) : null;
+    return dates ? { ...dates, portalCompletedAt: dates.completedDate } : null;
+}
+
+/**
  * The Completed Date column: the portal's completion when it was read. An order still INSTALL_CLOSED here holds its install
  * close in completedDate, so that is not shown as a completion.
  */
