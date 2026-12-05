@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { datesFromPortalLog, portalWorkDate, onPortalCompleted, shownCompletedDate, logSince, completionFromLog } from '../../src/lib/sod-dates';
+import { datesFromPortalLog, portalWorkDate, onPortalCompleted, shownCompletedDate, logSince, completionFromLog, closeDateFromPortal } from '../../src/lib/sod-dates';
 import { sriLankaMonth } from '../../src/lib/billing-date';
 
 const d = (s: string) => new Date(s);
@@ -76,3 +76,34 @@ test('a completed order with no completion date takes it from the portal log', (
     assert.equal(completionFromLog({ ...order, sltsStatus: 'INSTALL_CLOSED' }, log), null);
     assert.equal(completionFromLog(order, [line('2026-11-01T10:00:00Z', 'Service Order Completed XX1')]), null);
 });
+
+test('a portal date that is not after the receipt never dates a close by the receipt', () => {
+    const received = d('2026-12-01T08:20:00Z');
+    const stale = d('2026-12-01T08:15:00Z');
+    const now = d('2026-12-05T06:48:00Z');
+    const open = { sltsStatus: 'PROV_CLOSED', receivedDate: received, completedDate: null };
+    assert.equal(closeDateFromPortal(stale, open, now), now);
+    // the receipt date taken from this same portal date (contractor change, restore) is stale too
+    assert.equal(closeDateFromPortal(received, open, now), now);
+    // a real date is kept, a future one is not
+    const real = d('2026-12-03T05:00:00Z');
+    assert.equal(closeDateFromPortal(real, open, now), real);
+    assert.equal(closeDateFromPortal(d('2026-12-31T00:00:00Z'), open, now), now);
+    assert.equal(closeDateFromPortal(real, null, now), real);
+});
+
+test('a stale portal date does not move the date of an order already closed here', () => {
+    const received = d('2026-11-19T06:30:00Z');
+    const closed = d('2026-11-25T05:00:00Z');
+    const now = d('2026-12-05T06:48:00Z');
+    for (const sltsStatus of ['INSTALL_CLOSED', 'COMPLETED']) {
+        const order = { sltsStatus, receivedDate: received, completedDate: closed };
+        assert.equal(closeDateFromPortal(d('2026-11-19T06:29:00Z'), order, now), closed, sltsStatus);
+        assert.equal(closeDateFromPortal(d('2026-11-26T05:00:00Z'), order, now).toISOString(), '2026-11-26T05:00:00.000Z', sltsStatus);
+        assert.equal(closeDateFromPortal(d('2026-11-19T06:29:00Z'), { ...order, completedDate: null }, now), now, sltsStatus);
+    }
+    // born finished: the receipt date was taken from the close itself
+    const born = { sltsStatus: 'INSTALL_CLOSED', receivedDate: closed, completedDate: closed };
+    assert.equal(closeDateFromPortal(closed, born, now), closed);
+});
+

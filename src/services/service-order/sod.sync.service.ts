@@ -1,4 +1,4 @@
-import { portalWorkDate } from '@/lib/sod-dates';
+import { closeDateFromPortal, portalWorkDate } from '@/lib/sod-dates';
 import { HO_PAT_PASSED } from '@/lib/sod-portal-status';
 import { prisma } from '@/lib/prisma';
 import { AppError } from '@/lib/error';
@@ -1886,18 +1886,13 @@ export class SODSyncService {
 
             const existing = existingMap.get(item.SO_NUM);
 
-            // For returned SODs that are re-completed, CON_STATUS_DATE might be the original date
-            // Use receivedDate (reactivation date) if it's later than CON_STATUS_DATE
             // RETURN transitions use the ERP-side sync time: the return date is when the ERP
             // learned about the return (drives Return Date column + return month attribution),
             // not the portal CON_STATUS_DATE which can lag the actual notification by days.
             const isReturnTransition = initialSltsStatus === 'RETURN' && (!existing || existing.sltsStatus !== 'RETURN');
-            // The portal's own date, also when the order is first seen finished here days later; never in the future.
-            // A date from before the order was received is a stale one: the close is dated when the ERP saw it, never the receipt
-            const stalePortalDate = !!existing?.receivedDate && statusDate < existing.receivedDate;
-            const closedAt = stalePortalDate ? new Date() : statusDate;
+            // The portal's own date, also when the order is first seen finished here days later (closeDateFromPortal: stale dates)
             const effectiveCompletedDate = (initialSltsStatus === 'COMPLETED' || isInstallClosed)
-                ? (closedAt.getTime() > Date.now() ? new Date() : closedAt)
+                ? closeDateFromPortal(statusDate, existing)
                 : (isReturnTransition ? new Date() : undefined);
 
             const effectiveStatusDate = statusDate;
@@ -2099,9 +2094,9 @@ export class SODSyncService {
                         },
                         anchor: leaveToCompletedSync ? null : anchor,
                         // the history row of a close with a stale portal date is dated by the close recorded here
-                        historyAt: !leaveToCompletedSync && existing.receivedDate && anchor && anchor < existing.receivedDate
+                        historyAt: !leaveToCompletedSync && anchor && intentCompletedDate && (intentCompletedDate as Date).getTime() !== anchor.getTime()
                             && (intentSltsStatus === 'INSTALL_CLOSED' || intentSltsStatus === 'COMPLETED')
-                            ? (intentCompletedDate as Date | undefined) : undefined,
+                            ? (intentCompletedDate as Date) : undefined,
                         actor: 'PORTAL_SWEEP',
                         reason: 'LIVE_WORKLIST',
                         tx,

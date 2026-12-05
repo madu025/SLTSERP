@@ -16,6 +16,23 @@ export function portalWorkDate(
     return at && !Number.isNaN(at.getTime()) ? at : null;
 }
 
+/**
+ * The date a feed records for a close. A portal date from before the receipt is a stale one and the receipt date never stands
+ * in for it: an order already closed here keeps its date, any other is dated when the ERP saw the close. Never in the future.
+ */
+export function closeDateFromPortal(
+    portalDate: Date,
+    order: { sltsStatus: string | null; receivedDate: Date | null; completedDate: Date | null } | null | undefined,
+    now: Date = new Date(),
+): Date {
+    const closed = WORK_STATUSES.includes(order?.sltsStatus ?? '');
+    const received = order?.receivedDate?.getTime();
+    // before a close, a receipt date taken from this very portal date (contractor change, restore) is stale too
+    const stale = received !== undefined && (closed ? portalDate.getTime() < received : portalDate.getTime() <= received);
+    const at = stale ? (closed ? order?.completedDate ?? now : now) : portalDate;
+    return at.getTime() > now.getTime() ? now : at;
+}
+
 /** Both dates from the order's portal log; null when the log has no completion line. */
 export function datesFromPortalLog(
     log: PortalLogEntry[],
