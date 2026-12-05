@@ -884,6 +884,7 @@ export class ReportService {
           OR: [
             { createdAt: { gte: startDate, lte: endDate } },
             { completedDate: { gte: startDate, lte: endDate } },
+            { installClosedAt: { gte: startDate, lte: endDate } },
             { statusDate: { gte: startDate, lte: endDate } },
             { receivedDate: { gte: startDate, lte: endDate } },
             { portalCompletedAt: { gte: startDate, lte: endDate } },
@@ -1275,6 +1276,7 @@ export class ReportService {
     where.OR = [
       { createdAt: { gte: startDate, lte: endDate } },
       { completedDate: { gte: startDate, lte: endDate } },
+      { installClosedAt: { gte: startDate, lte: endDate } },
       { statusDate: { gte: startDate, lte: endDate } },
       { receivedDate: { gte: startDate, lte: endDate } },
       ...(historyIds.length > 0 ? [{ id: { in: historyIds } }] : []),
@@ -1306,6 +1308,9 @@ export class ReportService {
         sltsStatus: true,
         receivedDate: true,
         completedDate: true,
+        // the same dates the summary classifies by
+        installClosedAt: true,
+        portalCompletedAt: true,
         statusDate: true,
         createdAt: true,
         wiredOnly: true,

@@ -222,15 +222,16 @@ export class SODLifecycleService {
         updateData: Prisma.ServiceOrderUncheckedUpdateInput,
         userId: string = 'SYSTEM',
         tx?: TransactionClient,
-        actor?: SyncActor
+        actor?: SyncActor,
+        historyAt?: Date
     ) {
         const db = tx || prisma;
 
         // Track status history if legacy status changed
         const legacyStatusChanged = !!serviceOrder.status && serviceOrder.status !== oldOrder.status;
-        const legacyStatusDate = updateData.statusDate
+        const legacyStatusDate = historyAt ?? (updateData.statusDate
             ? new Date(updateData.statusDate as string | Date)
-            : (oldOrder.statusDate || new Date());
+            : (oldOrder.statusDate || new Date()));
         if (legacyStatusChanged && await this.isNewStatusEvent(db, serviceOrder.id, serviceOrder.status, legacyStatusDate)) {
             await ServiceOrderRepository.createStatusHistory({
                 serviceOrderId: serviceOrder.id,
@@ -241,9 +242,9 @@ export class SODLifecycleService {
 
         // Track sltsStatus transitions (effective routing field) — skip exact duplicate of legacy row
         const sltsStatusChanged = serviceOrder.sltsStatus !== oldOrder.sltsStatus;
-        const sltsStatusDate = updateData.statusDate
+        const sltsStatusDate = historyAt ?? (updateData.statusDate
             ? new Date(updateData.statusDate as string | Date)
-            : (updateData.completedDate ? new Date(updateData.completedDate as string | Date) : new Date());
+            : (updateData.completedDate ? new Date(updateData.completedDate as string | Date) : new Date()));
         if (sltsStatusChanged && (!legacyStatusChanged || serviceOrder.sltsStatus !== serviceOrder.status)
             && await this.isNewStatusEvent(db, serviceOrder.id, serviceOrder.sltsStatus, sltsStatusDate)) {
             await ServiceOrderRepository.createStatusHistory({
@@ -445,6 +446,7 @@ export class SODLifecycleService {
                 status: data.sltsStatus,
                 sltsStatus: data.sltsStatus,
                 completedDate: compDate,
+                installClosedAt: data.sltsStatus === 'INSTALL_CLOSED' ? compDate : null,
                 dropWireDistance: data.dropWireDistance,
                 revenueAmount: rates.revenueAmount,
                 contractorAmount: rates.contractorAmount,
@@ -456,6 +458,8 @@ export class SODLifecycleService {
                 offlineReference: data.offlineReference || `OFFLINE-WO-${Date.now()}`
             }
         });
+
+        await ServiceOrderRepository.createStatusHistory({ serviceOrderId: order.id, status: data.sltsStatus, statusDate: compDate }, prisma);
 
         return order;
     }

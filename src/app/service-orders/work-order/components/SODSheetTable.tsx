@@ -1,6 +1,6 @@
 "use client";
 
-import { PAST_INSTALL_CLOSE, portalStatusLabel } from "@/lib/sod-portal-status";
+import { PAST_INSTALL_CLOSE, portalStatusLabel, shownSodStatus } from "@/lib/sod-portal-status";
 import { shownCompletedDate } from "@/lib/sod-dates";
 import React, { useState, useMemo, useSyncExternalStore } from "react";
 import { ServiceOrder } from "@/types/service-order";
@@ -19,7 +19,6 @@ import {
     DropdownMenuSubTrigger,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { getComputedSodStatus } from "@/lib/constants/sod-constants";
 import { slCalendarDaysBetween } from "@/lib/sl-time";
 import { getPreviousReturnDetails } from "@/lib/utils/sod-reassigned-utils";
 import { INVOICE_CHECK_COLUMNS, invoiceChecks, invoiceStage, checkDone, type CheckState, type InvoiceCheckKey } from "@/lib/sod-invoice-checks";
@@ -1238,8 +1237,8 @@ Received ${fmtColomboDate(order.receivedDate)}` : ""}`
                                         )}
                                         {showStatusCol && isColumnVisible('status') && (
                                         <td className="px-2 border-r border-border/15">
-                                            <span className={`px-2 py-0.5 rounded-full font-black text-[10px] uppercase border ${getStatusColorClass(getComputedSodStatus(order))}`} title={`Portal: ${order.sltsStatus || "-"} / Workflow: ${order.status || "-"}`}>
-                                                {getComputedSodStatus(order)}
+                                            <span className={`px-2 py-0.5 rounded-full font-black text-[10px] uppercase border ${getStatusColorClass(shownSodStatus(order))}`} title={`SLT portal: ${order.portalStatus ? portalStatusLabel(order.portalStatus) : "-"} / ERP: ${order.sltsStatus || "-"}`}>
+                                                {shownSodStatus(order)}
                                             </span>
                                         </td>
                                         )}

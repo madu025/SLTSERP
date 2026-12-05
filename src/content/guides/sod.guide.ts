@@ -38,7 +38,7 @@ export const SOD_GUIDE: ModuleGuide = {
         { term: 'SOD', meaning: 'Service Order: one customer connection or service job, identified by its SO number.' },
         { term: 'RTOM', meaning: 'The area (exchange) code of an order, such as R-JA. The list is always shown for one RTOM at a time.' },
         { term: 'OPMC', meaning: 'A regional office. Your account is limited to the OPMCs you are assigned to, so you only see their orders.' },
-        { term: 'Portal status', meaning: 'The status mirrored from the SLT portal. It is the Status column you see in the list.' },
+        { term: 'Portal status', meaning: 'Where the SLT portal has the order now, for example Completed, PAT passed or PAT rejected. On Completed SOD the Status column shows it for a finished order; the other lists show the status the ERP holds.' },
         { term: 'PAT', meaning: 'Acceptance approval of a finished order. It is given at three levels: SLTS, OPMC and HO (head office). An order can only be billed when all three have passed.' },
         { term: 'DP', meaning: 'Distribution Point: the point the customer connection is taken from.' },
         { term: 'ONT / STB', meaning: 'ONT is the router device; STB is the set-top box for IPTV. Their serial numbers are recorded when an order is completed.' },
@@ -336,6 +336,7 @@ export const SOD_GUIDE: ModuleGuide = {
                 'The old SOD Approvals address opens this list with the filter "Waiting for the check".',
                 'Install Closed SOD is the same sheet with only the field work: Mat and Photo (the contractor and PAT checks and the invoice stage are on Completed SOD). The row height is remembered on your computer.',
                 'An order that has already been passed cannot be unticked.',
+                'An install-closed order becomes completed here when the portal shows it completed or at a PAT step. Install Closed Date stays and decides the billing month; Completed Date shows - until the portal completion date has been read.',
             ],
             anchors: [
                 { file: TABLE, text: 'Check for invoicing' },

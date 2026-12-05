@@ -39,7 +39,9 @@ export function onPortalCompleted(
     portalCompletedAt: Date,
 ): { installClosedAt: Date; completedDate: Date } | null {
     const installClosedAt = order.installClosedAt ?? order.completedDate;
-    if (order.sltsStatus !== 'INSTALL_CLOSED' || !installClosedAt || portalCompletedAt < installClosedAt) return null;
+    // a COMPLETED order qualifies only when its install close is kept apart: the status can turn before the date is read
+    const open = order.sltsStatus === 'INSTALL_CLOSED' || (order.sltsStatus === 'COMPLETED' && !!order.installClosedAt);
+    if (!open || !installClosedAt || portalCompletedAt < installClosedAt) return null;
     return { installClosedAt, completedDate: portalCompletedAt };
 }
 
@@ -51,7 +53,12 @@ export function shownCompletedDate(order: {
     sltsStatus?: string | null; completedDate?: Date | string | null; installClosedAt?: Date | string | null; portalCompletedAt?: Date | string | null;
 }): Date | string | null {
     if (order.portalCompletedAt) return order.portalCompletedAt;
-    if (order.sltsStatus === 'COMPLETED') return order.completedDate ?? null;
+    if (order.sltsStatus === 'COMPLETED') {
+        // a completedDate that is the install close itself is the work date: the completion is not known
+        const isWorkDate = !!order.installClosedAt && !!order.completedDate
+            && new Date(order.completedDate).getTime() === new Date(order.installClosedAt).getTime();
+        return isWorkDate ? null : order.completedDate ?? null;
+    }
     const movedOn = !!order.installClosedAt && !!order.completedDate && new Date(order.completedDate) > new Date(order.installClosedAt);
     return movedOn ? order.completedDate ?? null : null;
 }

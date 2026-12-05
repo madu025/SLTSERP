@@ -1,7 +1,9 @@
 /**
- * Where the order is on the SLT portal now. The ERP's own status stays as it was when the order closed (the install close
- * date decides the billing month); this is stored beside it and moves with the portal.
+ * Where the order is on the SLT portal now. The ERP's own status holds the work stage only (the install close date decides
+ * the billing month); this is stored beside it and moves with the portal.
  */
+import { getComputedSodStatus, SOD_SLTS_TERMINAL_STATUSES } from '@/lib/constants/sod-constants';
+
 export const PAST_INSTALL_CLOSE: readonly string[] = [
     'COMPLETED', 'PAT_OPMC_PASSED', 'PAT_PASSED', 'PAT_CORRECTED', 'OPMC_PAT_SKIP', 'PAT_OPMC_REJECTED', 'PAT_REJECTED',
 ];
@@ -21,6 +23,16 @@ const LABELS: Record<string, string> = {
 };
 
 export const portalStatusLabel = (status: string): string => LABELS[status] ?? status.replace(/_/g, ' ').toLowerCase();
+
+/** The Status column of a finished order shows where the SLT portal has it; any other order shows the ERP status. */
+export function shownSodStatus(order: { status?: string | null; sltsStatus?: string | null; portalStatus?: string | null; hoPatStatus?: string | null }): string {
+    if ((SOD_SLTS_TERMINAL_STATUSES as readonly string[]).includes(order.sltsStatus ?? '')) {
+        if (order.portalStatus && PAST_INSTALL_CLOSE.includes(order.portalStatus)) return portalStatusLabel(order.portalStatus);
+        // many orders passed HO PAT before the portal status was kept
+        if ((HO_PAT_PASSED as readonly string[]).includes(order.hoPatStatus ?? '')) return portalStatusLabel('PAT_PASSED');
+    }
+    return getComputedSodStatus(order);
+}
 
 export interface PortalStatusRow { soNum: string; status: string; at: Date }
 

@@ -393,7 +393,7 @@ export class ServiceOrderDashboardService {
                 _sum: { revenueAmount: true },
             }).catch(() => ({ _sum: { revenueAmount: 0 } })) : Promise.resolve(null),
             // Orders that are rejected right now (the banner used to count every rejection event of the year, corrected ones included).
-            prisma.serviceOrder.count({ where: { AND: [whereClause, { OR: [{ status: { in: ['PAT_REJECTED', 'PAT_OPMC_REJECTED'] } }, { sltsStatus: { in: ['PAT_REJECTED', 'PAT_OPMC_REJECTED'] } }] }] } }),
+            prisma.serviceOrder.count({ where: { AND: [whereClause, { OR: [{ status: { in: ['PAT_REJECTED', 'PAT_OPMC_REJECTED'] } }, { sltsStatus: { in: ['PAT_REJECTED', 'PAT_OPMC_REJECTED'] } }, { portalStatus: { in: ['PAT_REJECTED', 'PAT_OPMC_REJECTED'] } }] }] } }),
             canSeeFinance ? prisma.serviceOrder.count({ where: { AND: [ytdCompletedWhere, financialCompletionWhere, { OR: [{ revenueAmount: null }, { contractorAmount: null }] }] } }) : Promise.resolve(0),
             prisma.serviceOrder.count({ where: { ...whereClause, ...openWhere, receivedDate: null } }),
         ]);

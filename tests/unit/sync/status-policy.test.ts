@@ -133,7 +133,11 @@ describe('rule 3 - TERMINAL_PROTECTED (the O1 oscillation kill switch)', () => {
     });
 
     it('is scoped to the open-work feed: the completion feed owns moves inside the terminal band', () => {
-        assert.equal(verdict({ current: 'COMPLETED', incoming: 'INSTALL_CLOSED', actor: 'PORTAL_COMPLETED' }).reason, 'APPLIED');
+        assert.equal(verdict({ current: 'COMPLETED', incoming: 'INSTALL_CLOSED', actor: 'PORTAL_COMPLETED' }).reason, 'TERMINAL_PROTECTED');
+        assert.equal(verdict({ current: 'COMPLETED', incoming: 'INSTALL_CLOSED', actor: 'PORTAL_SWEEP' }).reason, 'TERMINAL_PROTECTED');
+        assert.equal(verdict({ current: 'COMPLETED', incoming: 'INSTALL_CLOSED', actor: 'USER' }).reason, 'APPLIED');
+        // completion is not held back by a later worklist touch on the install close
+        assert.equal(verdict({ current: 'INSTALL_CLOSED', incoming: 'COMPLETED', actor: 'PORTAL_COMPLETED', incomingAnchor: new Date('2026-11-01'), storedAnchor: new Date('2026-11-20') }).reason, 'APPLIED');
         assert.equal(verdict({ current: 'INSTALL_CLOSED', incoming: 'COMPLETED', actor: 'PORTAL_COMPLETED' }).reason, 'APPLIED');
     });
 
@@ -293,5 +297,16 @@ describe('SYNC_STATUS_POLICY rollout switch', () => {
         assert.equal(v.proceed, true);
         assert.equal(v.refused, false);
         assert.equal(v.wouldHaveBlocked, false);
+    });
+});
+
+describe('the status column holds the work stage', () => {
+    it('turns a PAT value into the stage of the order', async () => {
+        const { workflowStatusFor } = await import('../../../src/lib/constants/sod-status-policy');
+        assert.equal(workflowStatusFor('PAT_OPMC_PASSED', 'COMPLETED'), 'COMPLETED');
+        assert.equal(workflowStatusFor('PAT_REJECTED', 'INSTALL_CLOSED'), 'INSTALL_CLOSED');
+        assert.equal(workflowStatusFor('PAT_CORRECTED', null), 'COMPLETED');
+        assert.equal(workflowStatusFor('INSTALL_CLOSED', 'INSTALL_CLOSED'), 'INSTALL_CLOSED');
+        assert.equal(workflowStatusFor('ASSIGNED', 'INPROGRESS'), 'ASSIGNED');
     });
 });

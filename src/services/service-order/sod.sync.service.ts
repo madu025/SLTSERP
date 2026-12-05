@@ -1965,6 +1965,7 @@ export class SODSyncService {
                             ? statusDate
                             : (initialSltsStatus === 'RETURN' ? new Date() : null),
                         returnedAt: initialSltsStatus === 'RETURN' ? new Date() : null,
+                        installClosedAt: isInstallClosed ? statusDate : null,
                         sltsStatus: effectiveSltsStatus,
                         status: isInstallClosed ? 'INSTALL_CLOSED' : (contractorId ? 'INPROGRESS' : 'PENDING')
                     } as Prisma.ServiceOrderUncheckedCreateInput);
@@ -2056,7 +2057,10 @@ export class SODSyncService {
                     ...fieldPayload
                 } = updatePayload;
                 const anchor = (intentStatusDate as Date | undefined) ?? null;
-                const isStatusChange = !!intentSltsStatus && intentSltsStatus !== existing.sltsStatus;
+                // Completing an install-closed order is the completed sync's: only it reads the completion date, while a worklist
+                // row at a PAT step carries the PAT date
+                const leaveToCompletedSync = existing.sltsStatus === 'INSTALL_CLOSED' && intentSltsStatus === 'COMPLETED';
+                const isStatusChange = !leaveToCompletedSync && !!intentSltsStatus && intentSltsStatus !== existing.sltsStatus;
 
                 // ── Change detection: skip the DB write if nothing meaningful changed (O8) ──
                 // statusDate is the portal's last-modified timestamp. If it has not moved, the SOD
@@ -2085,13 +2089,13 @@ export class SODSyncService {
                         // The payload is a Prisma update-input object, so its field types also admit a
                         // nested field-operations value. This sweep writes plain scalars into the status
                         // columns, which is what the writer's narrower intent contract expects.
-                        next: {
+                        next: leaveToCompletedSync ? { sltsStatus: existing.sltsStatus, completionDateUnknown: true } : {
                             sltsStatus: intentSltsStatus as string | null | undefined,
                             status: intentStatus as string | null | undefined,
                             completedDate: intentCompletedDate as Date | string | null | undefined,
                             returnReason: intentReturnReason as string | null | undefined,
                         },
-                        anchor,
+                        anchor: leaveToCompletedSync ? null : anchor,
                         actor: 'PORTAL_SWEEP',
                         reason: 'LIVE_WORKLIST',
                         tx,

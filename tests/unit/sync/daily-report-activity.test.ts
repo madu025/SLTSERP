@@ -184,3 +184,32 @@ describe('D-C2 - the RETURN precedent and non-closure channels are untouched', (
         assert.equal(activity.installClosedToday, false);
     });
 });
+
+describe('an install-closed order the portal has since completed', () => {
+    const installed = TODAY;
+    const completedLater = new Date('2026-09-08T08:00:00.000Z');
+    const turned = source({
+        createdAt: EARLIER,
+        status: 'COMPLETED',
+        sltsStatus: 'COMPLETED',
+        installClosedAt: installed,
+        completedDate: completedLater,
+        portalCompletedAt: completedLater,
+        statusHistory: [{ status: 'INSTALL_CLOSED', statusDate: installed }],
+    });
+    const later: SodDayWindow = { start: new Date('2026-09-08T00:00:00.000Z'), end: new Date('2026-09-08T23:59:59.999Z') };
+
+    it('stays the install close of its day and is completed on the completion day', () => {
+        assert.equal(classifySodDayActivity(turned, WINDOW).installClosedToday, true);
+        assert.equal(classifySodDayActivity(turned, WINDOW).completedToday, false);
+        assert.equal(classifySodDayActivity(turned, later).completedToday, true);
+        assert.equal(classifySodDayActivity(turned, later).installClosedToday, false);
+    });
+
+    it('is not completed on any day while the completion date is not known', () => {
+        const unknown = { ...turned, completedDate: installed, portalCompletedAt: null, statusHistory: [{ status: 'COMPLETED', statusDate: completedLater }] };
+        assert.equal(classifySodDayActivity(unknown, WINDOW).installClosedToday, true);
+        assert.equal(classifySodDayActivity(unknown, WINDOW).completedToday, false);
+        assert.equal(classifySodDayActivity(unknown, later).completedToday, false);
+    });
+});

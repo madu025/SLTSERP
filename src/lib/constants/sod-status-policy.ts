@@ -84,6 +84,15 @@ export function isTerminalSltsStatus(status: string | null | undefined): boolean
     return !!status && (SOD_SLTS_TERMINAL_STATUSES as readonly string[]).includes(status);
 }
 
+/**
+ * The `status` column holds the work stage. A PAT result lives in the PAT fields and portalStatus: written here it took the
+ * order out of the invoicing check, which reads this column, and nothing moved it on when the PAT passed.
+ */
+export function workflowStatusFor(status: string, sltsStatus: string | null | undefined): string {
+    if (!status.startsWith('PAT_')) return status;
+    return sltsStatus && !sltsStatus.startsWith('PAT_') ? sltsStatus : SodStatus.COMPLETED;
+}
+
 /** RETURN / DISAPPEARED: a parked row that only a feed with explicit authority may un-park. */
 export function isReturnLikeSltsStatus(status: string | null | undefined): boolean {
     return status === SodStatus.RETURN || status === SodStatus.DISAPPEARED;
@@ -176,8 +185,16 @@ export function decideStatusWrite(input: StatusWriteInput): StatusWriteDecision 
 
     const currentRank = rankOf(current);
     const incomingRank = incoming ? rankOf(incoming) : null;
+    // Install close then completion is the normal order of work (owner, 5 Dec 2026), whatever the rank table says
+    const completingInstallClose = actor !== 'PORTAL_PAT' && current === SodStatus.INSTALL_CLOSED && incoming === SodStatus.COMPLETED;
     const isDowngrade =
-        currentRank !== null && incomingRank !== null && incomingRank < currentRank;
+        !completingInstallClose && currentRank !== null && incomingRank !== null && incomingRank < currentRank;
+
+    // A feed never takes a completed order back to install close: the worklist would flip it on every pass
+    if (FEED_MIRROR_ACTORS.includes(actor) && incoming === SodStatus.INSTALL_CLOSED
+        && (current === SodStatus.COMPLETED || current === SodStatus.PAT_OPMC_PASSED || current === SodStatus.PAT_CORRECTED)) {
+        return { allow: false, reason: 'TERMINAL_PROTECTED' };
+    }
 
     // Rule 3: no feed may reopen something the portal already closed. This is the oscillation kill
     // switch, and it is about the *shape* of the move rather than who sent it: a completion feed

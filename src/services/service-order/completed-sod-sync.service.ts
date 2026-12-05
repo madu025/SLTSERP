@@ -10,7 +10,7 @@ import { SODLifecycleService, SERVICE_ORDER_STATUS_VALUES } from '@/services/ser
 import { SodStatus, backfillReceiptDate } from '@/lib/constants/sod-constants';
 import { format, endOfMonth, subDays } from 'date-fns';
 import { applySodStatus, countDecision } from './sync/sod-status.writer';
-import { isTerminalSltsStatus } from '@/lib/constants/sod-status-policy';
+import { isTerminalSltsStatus, workflowStatusFor } from '@/lib/constants/sod-status-policy';
 import { SyncAuditService, tickWindow, COMPLETED_SYNC_EVERY_MS } from './sync/sync-audit.service';
 import { emptySyncCounters } from './sync/types';
 import { safe } from '@/utils/safe-await.util';
@@ -123,11 +123,11 @@ export class CompletedSODSyncService {
                     const allSoNums = uniqueResults.map(r => r.SO_NUM);
                     const localSODsBatch = allSoNums.length > 0 ? await prisma.serviceOrder.findMany({
                         where: { soNum: { in: allSoNums } },
-                        select: { id: true, soNum: true, opmcId: true, sltsStatus: true, status: true, completedDate: true, customerName: true, ontSerialNumber: true, receivedDate: true, statusDate: true, orderType: true, package: true, serviceType: true, lea: true, woroTaskName: true, woroSeit: true, ftthInstSeit: true, ftthWifi: true, iptv: true, dropWireDistance: true, revenueAmount: true, contractorAmount: true, opmcPatStatus: true, opmcPatDate: true, sltsPatStatus: true, hoPatStatus: true, portalCompletedAt: true }
+                        select: { id: true, soNum: true, opmcId: true, sltsStatus: true, status: true, completedDate: true, customerName: true, ontSerialNumber: true, receivedDate: true, statusDate: true, orderType: true, package: true, serviceType: true, lea: true, woroTaskName: true, woroSeit: true, ftthInstSeit: true, ftthWifi: true, iptv: true, dropWireDistance: true, revenueAmount: true, contractorAmount: true, opmcPatStatus: true, opmcPatDate: true, sltsPatStatus: true, hoPatStatus: true, portalCompletedAt: true, installClosedAt: true }
                     }) : [];
 
                     // Group local service orders by soNum in-memory
-                    type LocalSodRow = { id: string, soNum: string | null, opmcId: string, sltsStatus: string, status: string, completedDate: Date | null, customerName: string | null, ontSerialNumber: string | null, receivedDate: Date | null, statusDate: Date | null, orderType: string | null, package: string | null, serviceType: string | null, lea: string | null, woroTaskName: string | null, woroSeit: string | null, ftthInstSeit: string | null, ftthWifi: string | null, iptv: string | null, dropWireDistance: unknown, revenueAmount: unknown, contractorAmount: unknown, opmcPatStatus: string | null, opmcPatDate: Date | null, sltsPatStatus: string | null, hoPatStatus: string | null, portalCompletedAt: Date | null };
+                    type LocalSodRow = { id: string, soNum: string | null, opmcId: string, sltsStatus: string, status: string, completedDate: Date | null, customerName: string | null, ontSerialNumber: string | null, receivedDate: Date | null, statusDate: Date | null, orderType: string | null, package: string | null, serviceType: string | null, lea: string | null, woroTaskName: string | null, woroSeit: string | null, ftthInstSeit: string | null, ftthWifi: string | null, iptv: string | null, dropWireDistance: unknown, revenueAmount: unknown, contractorAmount: unknown, opmcPatStatus: string | null, opmcPatDate: Date | null, sltsPatStatus: string | null, hoPatStatus: string | null, portalCompletedAt: Date | null, installClosedAt: Date | null };
                     const localSODsMap = new Map<string, LocalSodRow[]>();
                     localSODsBatch.forEach(sod => {
                         const key = sod.soNum;
@@ -200,9 +200,7 @@ export class CompletedSODSyncService {
                             // (e.g. PROV_CLOSED is valid for sltsStatus but may not be in the legacy status enum)
                             const rawStatus = (sltData.CON_STATUS || '').toUpperCase();
                             const isPatPassedStatus = rawStatus.includes('PAT_PASSED') || rawStatus.includes('APPROVED') || rawStatus === 'PAT_OPMC_PASSED';
-                            const legacyStatus = SERVICE_ORDER_STATUS_VALUES.has(rawStatus)
-                                ? rawStatus
-                                : finalSltsStatus;
+                            const legacyStatus = workflowStatusFor(SERVICE_ORDER_STATUS_VALUES.has(rawStatus) ? rawStatus : finalSltsStatus, finalSltsStatus);
                             const distanceStr = sltData.FTTH_INST_SIET?.replace(/[^0-9.]/g, '');
                             const dropWireDistance = distanceStr ? parseFloat(distanceStr) : undefined;
 
@@ -210,9 +208,9 @@ export class CompletedSODSyncService {
                                 // CASE A: Exists
                                 // Update if status differs or completedDate missing
                                 for (const localSOD of localSODs) {
-                                    // INSTALL_CLOSED is a terminal status — never override to COMPLETED
-                                    // (COMPLETED_SLTS endpoint may return PAT_OPMC_PASSED for the same SOD)
-                                    const preserveInstallClosed = localSOD.sltsStatus === 'INSTALL_CLOSED' && finalSltsStatus !== SodStatus.INSTALL_CLOSED;
+                                    // An install-closed order turns COMPLETED when the portal says it is completed or at a PAT step
+                                    // (owner, 5 Dec 2026). Any other feed value leaves it install closed.
+                                    const preserveInstallClosed = localSOD.sltsStatus === 'INSTALL_CLOSED' && finalSltsStatus !== SodStatus.COMPLETED;
                                     // A record from the completion feed never reopens a closed row. An
                                     // unmapped CON_STATUS resolves to INPROGRESS, and honouring it demoted
                                     // a measured 73 SODs from COMPLETED every pass, only for the disappeared
@@ -246,6 +244,13 @@ export class CompletedSODSyncService {
                                         blockedByPolicy++;
                                     }
 
+                                    // Only the status and dates move then: comments, amounts and PAT fields stay as they are
+                                    const completingInstallClose = localSOD.sltsStatus === 'INSTALL_CLOSED' && effectiveSltsStatus === SodStatus.COMPLETED;
+                                    // The completion as this pass or an earlier one read it; one dated before the install is not this one
+                                    const installedAt = localSOD.installClosedAt ?? localSOD.completedDate;
+                                    const knownDone = portalDone.get(sltData.SO_NUM) ?? localSOD.portalCompletedAt;
+                                    const portalCompletion = knownDone && (!installedAt || knownDone >= installedAt) ? knownDone : null;
+
                                     const needsDateHealing = isCompletionStatus && (
                                         !localSOD.completedDate ||
                                         (localSOD.receivedDate && Math.abs(localSOD.completedDate.getTime() - localSOD.receivedDate.getTime()) < 1000)
@@ -266,10 +271,14 @@ export class CompletedSODSyncService {
                                             next: {
                                                 sltsStatus: effectiveSltsStatus,
                                                 status: effectiveLegacyStatus,
-                                                completedDate: isCompletionStatus && workDate ? completedDate : localSOD.completedDate,
-                                                completionDateUnknown: !workDate,
+                                                completedDate: completingInstallClose
+                                                    ? portalCompletion ?? localSOD.completedDate
+                                                    : isCompletionStatus && workDate ? completedDate : localSOD.completedDate,
+                                                completionDateUnknown: completingInstallClose ? !portalCompletion : !workDate,
                                             },
-                                            anchor: completedDate,
+                                            // the row's own date may be a PAT date: without a completion the stored dates stay
+                                            anchor: completingInstallClose ? portalCompletion ?? localSOD.statusDate : completedDate,
+                                            historyAt: completingInstallClose && !portalCompletion ? new Date() : undefined,
                                             actor: 'PORTAL_COMPLETED',
                                             reason: 'COMPLETED_FEED',
                                         });
@@ -288,29 +297,31 @@ export class CompletedSODSyncService {
                                         // Nov 2026 showed their ONT serial as the "portal team" (owner, 28 Nov 2026). The completed feed carries no
                                         // team, so it no longer sets team, contractor or directTeam.
 
-                                        await prisma.serviceOrder.update({
-                                            where: { id: localSOD.id },
-                                            data: {
-                                                wiredOnly: isWiredOnly,
-                                                dpDetails: sltData.DP,
-                                                ontSerialNumber: localSOD.ontSerialNumber ? localSOD.ontSerialNumber : (sltData.CON_WORO_SEIT || undefined),
-                                                dropWireDistance: dropWireDistance,
-                                                revenueAmount: revenueAmount ?? undefined,
-                                                contractorAmount: contractorAmount ?? undefined,
-                                                ...(isPatPassedStatus ? { opmcPatStatus: 'PAT_PASSED', sltsPatStatus: 'PAT_PASSED', opmcPatDate: completedDate } : {}),
-                                                comments: wasDisappeared ? null : `Auto-updated via Sync (${sltData.CON_STATUS})`,
-                                            },
-                                            select: { id: true }
-                                        });
-
-                                        if (sltData.IPTV && String(sltData.IPTV).trim().length > 5) {
-                                            const iptvSerial = String(sltData.IPTV).trim();
-                                            await prisma.sODIptvSerial.deleteMany({ where: { serviceOrderId: localSOD.id } });
-                                            await prisma.sODIptvSerial.create({
-                                                data: { serviceOrderId: localSOD.id, serialNumber: iptvSerial }
+                                        if (!completingInstallClose) {
+                                            await prisma.serviceOrder.update({
+                                                where: { id: localSOD.id },
+                                                data: {
+                                                    wiredOnly: isWiredOnly,
+                                                    dpDetails: sltData.DP,
+                                                    ontSerialNumber: localSOD.ontSerialNumber ? localSOD.ontSerialNumber : (sltData.CON_WORO_SEIT || undefined),
+                                                    dropWireDistance: dropWireDistance,
+                                                    revenueAmount: revenueAmount ?? undefined,
+                                                    contractorAmount: contractorAmount ?? undefined,
+                                                    ...(isPatPassedStatus ? { opmcPatStatus: 'PAT_PASSED', sltsPatStatus: 'PAT_PASSED', opmcPatDate: completedDate } : {}),
+                                                    comments: wasDisappeared ? null : `Auto-updated via Sync (${sltData.CON_STATUS})`,
+                                                },
+                                                select: { id: true }
                                             });
+
+                                            if (sltData.IPTV && String(sltData.IPTV).trim().length > 5) {
+                                                const iptvSerial = String(sltData.IPTV).trim();
+                                                await prisma.sODIptvSerial.deleteMany({ where: { serviceOrderId: localSOD.id } });
+                                                await prisma.sODIptvSerial.create({
+                                                    data: { serviceOrderId: localSOD.id, serialNumber: iptvSerial }
+                                                });
+                                            }
                                         }
-                                    
+
                                         if (write.refusedByPolicy) {
                                             blockedByPolicy++;
                                             console.log(`[COMPLETED-SYNC] ${localSOD.soNum} refused by the status policy (${write.decision.reason}${write.wouldHaveBlocked ? ', logonly: written anyway' : ''}).`);
@@ -360,7 +371,7 @@ export class CompletedSODSyncService {
                                     // through the RTOM sweep (PROV_CLOSED -> INSTALL_CLOSED), so when this feed sees them the status already
                                     // matches and the full update above never runs: 3,942 of 6,218 Install Closed orders of Nov 2026 had no ONT
                                     // serial, drop wire or revenue (owner, 28 Nov 2026). Null-fill only: a stored value or comment is never changed.
-                                    const ranFullUpdate = localSOD.sltsStatus !== effectiveSltsStatus || needsDateHealing;
+                                    const ranFullUpdate = !completingInstallClose && (localSOD.sltsStatus !== effectiveSltsStatus || needsDateHealing);
                                     const seit = sltData.CON_WORO_SEIT?.trim() || null;
                                     const missingSerial = !localSOD.ontSerialNumber && !!seit;
                                     const missingDistance = localSOD.dropWireDistance == null && dropWireDistance != null;
@@ -467,6 +478,7 @@ export class CompletedSODSyncService {
                                     receivedDate: receiptDate,
                                     statusDate: completedDate,
                                     completedDate: isCompletionStatus && workDate ? completedDate : null,
+                                    installClosedAt: finalSltsStatus === SodStatus.INSTALL_CLOSED && workDate ? completedDate : null,
                                     portalCompletedAt: portalCompletedAtFromRow(sltData.CON_STATUS, sltData.CON_STATUS_DATE),
 
                                     // Other

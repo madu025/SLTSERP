@@ -24,6 +24,7 @@ interface OPMC {
 import { useSODOperations } from "./hooks/useSODOperations";
 import { useSODTable } from "./hooks/useSODTable";
 import { shownCompletedDate } from "@/lib/sod-dates";
+import { shownSodStatus } from "@/lib/sod-portal-status";
 import { SODSummary } from "./components/SODSummary";
 import { SODSheetTable } from "./components/SODSheetTable";
 import { useTableColumnSettings } from "@/hooks/useTableColumnSettings";
@@ -478,7 +479,7 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
             if (allOrders.length === 0) { toast.dismiss(); toast.error("No data to export"); return; }
             const headers = ["SO Number", "Customer", "Voice Number", "Status", "SLTS Status", "Contractor", "LEA", "Package", "Install Closed Date", "Completed Date", "Revenue", "Contractor Amount"];
             const rows = allOrders.map(o => [
-                o.soNum, o.customerName || "", o.voiceNumber || "", o.status, o.sltsStatus,
+                o.soNum, o.customerName || "", o.voiceNumber || "", filterType === "completed" ? shownSodStatus(o) : o.status, o.sltsStatus,
                 o.contractor?.name || o.directTeam || "", o.lea || "", o.package || "",
                 (o.installClosedAt ?? o.completedDate) ? new Date((o.installClosedAt ?? o.completedDate)!).toLocaleDateString('en-GB', { timeZone: 'Asia/Colombo' }) : "",
                 shownCompletedDate(o) ? new Date(shownCompletedDate(o)!).toLocaleDateString('en-GB', { timeZone: 'Asia/Colombo' }) : "",

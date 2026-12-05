@@ -17,6 +17,7 @@
  *  - A closure counts only when the ERP observed it (see closureObserved); a portal
  *    stamp discovered after the fact is SLT bookkeeping, not today's field output.
  */
+import { shownCompletedDate } from '@/lib/sod-dates';
 import { SOD_EXCLUDED_FROM_PENDING, SOD_PENDING_DEFAULT_STATUSES } from '@/lib/constants/sod-constants';
 import type { MaterialUsageLike } from './daily-report-material';
 import { getSriLankaDayKey } from '@/lib/timezone';
@@ -200,21 +201,26 @@ export function classifySodDayActivity(order: SodDayActivitySource, window: SodD
   const closureObserved =
     closureRecordedByErp || (order.createdAt < window.start && erpTrackedWork);
 
+  const isCompletedStage = order.status === 'COMPLETED' || order.sltsStatus === 'COMPLETED';
+  // An order whose install close is kept apart stays that day's install close after the portal completes it
   const installClosedToday =
-    (order.status === 'INSTALL_CLOSED' || order.sltsStatus === 'INSTALL_CLOSED') &&
+    (order.status === 'INSTALL_CLOSED' || order.sltsStatus === 'INSTALL_CLOSED' || (isCompletedStage && !!order.installClosedAt)) &&
     terminalGateOpen &&
     closureObserved &&
     (hasEventInWindow(closureEvidenceHistory, 'INSTALL_CLOSED', window) ||
       inWindow(order.installClosedAt ?? order.completedDate, window) ||
       (!order.completedDate && inWindow(order.statusDate, window)));
 
+  // Such an order is completed on the day of its known completion only: its history and completedDate may hold other days
   const completedToday =
-    (order.status === 'COMPLETED' || order.sltsStatus === 'COMPLETED') &&
+    isCompletedStage &&
     terminalGateOpen &&
     closureObserved &&
-    (hasEventInWindow(closureEvidenceHistory, 'COMPLETED', window) ||
-      inWindow(order.completedDate, window) ||
-      (!order.completedDate && inWindow(order.statusDate, window)));
+    (order.installClosedAt
+      ? inWindow(shownCompletedDate(order), window)
+      : hasEventInWindow(closureEvidenceHistory, 'COMPLETED', window) ||
+        inWindow(order.completedDate, window) ||
+        (!order.completedDate && inWindow(order.statusDate, window)));
 
   const sameDayClass = classifySameDayCompletion(
     order.completedDate,

@@ -388,7 +388,7 @@ export class SODQueryService {
             const light = await (prisma.serviceOrder as unknown as { findMany: (args: unknown) => Promise<SodViewRow[]> }).findMany({
                 where: whereClause,
                 select: {
-                    id: true, soNum: true, status: true, sltsStatus: true, completedDate: true, installClosedAt: true,
+                    id: true, soNum: true, status: true, sltsStatus: true, portalStatus: true, hoPatStatus: true, completedDate: true, installClosedAt: true,
                     portalCompletedAt: true, returnedAt: true, statusDate: true, receivedDate: true, scheduledDate: true,
                     createdAt: true, customerName: true, voiceNumber: true, ontSerialNumber: true, orderType: true, dp: true,
                     comments: true, returnReason: true,

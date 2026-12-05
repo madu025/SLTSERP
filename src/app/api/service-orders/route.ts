@@ -126,6 +126,7 @@ export const POST = apiHandler(
                 receivedDate: now,
                 // A finished order has a completion date, like a portal one, so it shows on the Completed page of its month
                 completedDate: mappedStatus === 'INSTALL_CLOSED' ? now : null,
+                installClosedAt: mappedStatus === 'INSTALL_CLOSED' ? now : null,
                 contractorId,
                 isManualEntry: true,
             },

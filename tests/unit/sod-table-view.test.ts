@@ -29,3 +29,14 @@ describe('matchesColumnFilters', () => {
         assert.equal(rows.every((r) => matchesColumnFilters(r, { soNum: 'zzz' }, 'completed')), true);
     });
 });
+
+describe('the Status column of the Completed page', () => {
+    const done = [
+        { id: 'x', status: 'COMPLETED', sltsStatus: 'COMPLETED', portalStatus: 'PAT_PASSED' },
+        { id: 'y', status: 'COMPLETED', sltsStatus: 'COMPLETED', portalStatus: null },
+    ];
+    it('filters and sorts by the label the cell shows', () => {
+        assert.equal(ids(done.filter((r) => matchesColumnFilters(r, { status: 'pat_passed' }, 'completed'))), 'x');
+        assert.equal(ids(sortSodRows(done, 'status', 'asc', 'completed')), 'yx');
+    });
+});

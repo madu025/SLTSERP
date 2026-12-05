@@ -4,6 +4,7 @@
  */
 import { shownCompletedDate } from '@/lib/sod-dates';
 import { getComputedSodStatus } from '@/lib/constants/sod-constants';
+import { shownSodStatus } from '@/lib/sod-portal-status';
 
 type DateValue = Date | string | null | undefined;
 
@@ -12,6 +13,8 @@ export interface SodViewRow {
     soNum?: string | null;
     status?: string | null;
     sltsStatus?: string | null;
+    portalStatus?: string | null;
+    hoPatStatus?: string | null;
     completedDate?: DateValue;
     installClosedAt?: DateValue;
     portalCompletedAt?: DateValue;
@@ -48,8 +51,8 @@ function dateOf(row: SodViewRow, key: string, page: string): DateValue {
     return row.completedDate;
 }
 
-function textOf(row: SodViewRow, key: string): string {
-    if (key === 'status') return getComputedSodStatus(row);
+function textOf(row: SodViewRow, key: string, page: string): string {
+    if (key === 'status') return page === 'completed' ? shownSodStatus(row) : getComputedSodStatus(row);
     if (key === 'teamId') return row.team?.name ?? '';
     if (key === 'contractorId') return row.contractor?.name ?? '';
     return String(row[key as keyof SodViewRow] ?? '');
@@ -64,7 +67,9 @@ export function matchesColumnFilters(row: SodViewRow, filters: Record<string, st
             const at = dateOf(row, key, page);
             return !!at && colomboDay.format(new Date(at)).includes(value.trim());
         }
-        return textOf(row, key).toLowerCase().includes(value.toLowerCase());
+        // a status typed as INSTALL_CLOSED finds the label "Install closed"
+        const plain = (text: string) => (key === 'status' ? text.replace(/_/g, ' ') : text).toLowerCase();
+        return plain(textOf(row, key, page)).includes(plain(value));
     });
 }
 
@@ -76,7 +81,7 @@ export function sortSodRows<T extends SodViewRow>(rows: T[], key: string, direct
             const at = dateOf(row, key, page);
             return at ? new Date(at).getTime() : null;
         }
-        return textOf(row, key) || null;
+        return textOf(row, key, page) || null;
     };
     const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
     const sign = direction === 'asc' ? 1 : -1;

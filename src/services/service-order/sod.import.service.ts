@@ -431,6 +431,8 @@ export class SODImportService {
                         sltsStatus: 'COMPLETED',
                         isLegacyImport: true,
                         directTeam: row.directTeamName || null,
+                        // dated by the completion the sheet gives; without one there is no date to record
+                        ...(row.completedDate ? { statusHistory: { create: { status: 'COMPLETED', statusDate: new Date(row.completedDate) } } } : {}),
                     };
 
                     if (contractorId) {

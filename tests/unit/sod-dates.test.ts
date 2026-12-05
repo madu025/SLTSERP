@@ -30,6 +30,7 @@ test('portal completion keeps the install close date and sets the completed date
     assert.deepEqual(onPortalCompleted({ sltsStatus: 'INSTALL_CLOSED', completedDate: installed, installClosedAt: null }, completed), { installClosedAt: installed, completedDate: completed });
     assert.deepEqual(onPortalCompleted({ sltsStatus: 'INSTALL_CLOSED', completedDate: installed, installClosedAt: installed }, completed), { installClosedAt: installed, completedDate: completed });
     assert.equal(onPortalCompleted({ sltsStatus: 'COMPLETED', completedDate: installed, installClosedAt: null }, completed), null);
+    assert.deepEqual(onPortalCompleted({ sltsStatus: 'COMPLETED', completedDate: installed, installClosedAt: installed }, completed), { installClosedAt: installed, completedDate: completed });
     assert.equal(onPortalCompleted({ sltsStatus: 'INSTALL_CLOSED', completedDate: null, installClosedAt: null }, completed), null);
     assert.equal(onPortalCompleted({ sltsStatus: 'INSTALL_CLOSED', completedDate: completed, installClosedAt: null }, installed), null);
 });
@@ -54,4 +55,10 @@ test('a billing month starts and ends at Sri Lanka midnight', () => {
     const { gte, lt } = sriLankaMonth(12, 2026);
     assert.equal(gte.toISOString(), '2026-11-30T18:30:00.000Z');
     assert.equal(lt.toISOString(), '2026-12-31T18:30:00.000Z');
+});
+
+test('a completed order whose completedDate is still the install close shows no completion date', () => {
+    const installed = d('2026-11-04T10:00:00Z');
+    assert.equal(shownCompletedDate({ sltsStatus: 'COMPLETED', completedDate: installed, installClosedAt: d('2026-11-04T10:00:00Z') }), null);
+    assert.equal(shownCompletedDate({ sltsStatus: 'COMPLETED', completedDate: installed, installClosedAt: installed, portalCompletedAt: installed }), installed);
 });

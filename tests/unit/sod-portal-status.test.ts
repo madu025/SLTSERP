@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HO_PAT_PASSED, PAST_INSTALL_CLOSE, hoApprovedRows, portalStatusRows } from '../../src/lib/sod-portal-status';
+import { HO_PAT_PASSED, PAST_INSTALL_CLOSE, hoApprovedRows, portalStatusRows, shownSodStatus } from '../../src/lib/sod-portal-status';
 import { installClosedIn } from '../../src/lib/billing-date';
 import { readFileSync } from 'node:fs';
 
@@ -43,4 +43,14 @@ test('an order whose HO PAT passed is not on the Install Closed list', () => {
     assert.deepEqual([...HO_PAT_PASSED], ['PAT_PASSED', 'PASSED']);
     const query = readFileSync('src/services/service-order/sod.query.service.ts', 'utf8');
     assert.match(query, /hoPatStatus: \{ notIn: \[\.\.\.HO_PAT_PASSED\] \}/);
+});
+
+test('the Status column of a finished order shows where the portal has it', () => {
+    const done = { status: 'COMPLETED', sltsStatus: 'COMPLETED' };
+    assert.equal(shownSodStatus({ ...done, portalStatus: 'PAT_PASSED' }), 'PAT passed');
+    assert.equal(shownSodStatus({ ...done, portalStatus: 'COMPLETED' }), 'Completed');
+    assert.equal(shownSodStatus({ status: 'PAT_OPMC_PASSED', sltsStatus: 'COMPLETED', portalStatus: null, hoPatStatus: 'PAT_PASSED' }), 'PAT passed');
+    assert.equal(shownSodStatus({ ...done, portalStatus: null }), 'COMPLETED');
+    // a returned order does not take the position the portal had before
+    assert.equal(shownSodStatus({ status: 'INPROGRESS', sltsStatus: 'RETURN', portalStatus: 'COMPLETED' }), 'RETURN');
 });

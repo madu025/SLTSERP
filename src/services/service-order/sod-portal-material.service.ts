@@ -82,7 +82,7 @@ export class SODPortalMaterialService {
                 { serviceOrderId: order.id, status: 'INSTALL_CLOSED', statusDate: dates.installClosed },
                 { serviceOrderId: order.id, status: 'COMPLETED', statusDate: dates.completed },
             ] }),
-            prisma.serviceOrder.update({ where: { id: order.id }, data: { installClosedAt: dates.installClosed, completedDate: dates.completed }, select: { id: true } }),
+            prisma.serviceOrder.update({ where: { id: order.id }, data: { installClosedAt: dates.installClosed, completedDate: dates.completed, portalCompletedAt: dates.completed }, select: { id: true } }),
         ]);
     }
 

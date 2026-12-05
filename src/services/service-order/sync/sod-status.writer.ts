@@ -35,6 +35,7 @@ import {
     evaluateStatusWrite,
     type StatusWriteDecision,
     type SyncActor,
+    workflowStatusFor,
 } from '@/lib/constants/sod-status-policy';
 import { isValidUuid } from '@/lib/uuid';
 import { SOD_GATE_ENTITY_TYPE } from './types';
@@ -176,9 +177,11 @@ export async function applySodStatus(input: {
      * approval on top of the write that the first approval authorised.
      */
     skipGate?: boolean;
+    /** Date of the history row when it is not the portal's: a completion whose date is not known is dated when the ERP saw it. */
+    historyAt?: Date;
     tx?: TransactionClient;
 }): Promise<StatusWriteResult> {
-    const { sodId, soNum, opmcId, next, anchor, actor, reason, actorUserId, gatePayload, skipGate, tx } = input;
+    const { sodId, soNum, opmcId, next, anchor, actor, reason, actorUserId, gatePayload, skipGate, historyAt, tx } = input;
     const db = (tx ?? primaryClient) as unknown as StatusWriteClient;
 
     const stored = await db.serviceOrder.findUnique({ where: { id: sodId }, select: MINIMAL_SOD_SELECT });
@@ -278,7 +281,7 @@ export async function applySodStatus(input: {
             data.status = incoming as ServiceOrderStatus;
         }
     }
-    if (next.status !== undefined && next.status) data.status = next.status as ServiceOrderStatus;
+    if (next.status !== undefined && next.status) data.status = workflowStatusFor(next.status, incoming ?? stored.sltsStatus) as ServiceOrderStatus;
 
     if (isTerminalIncoming) {
         const completed = next.completionDateUnknown ? storedDate : requestedCompleted ?? anchorDate ?? storedDate ?? new Date();
@@ -366,6 +369,7 @@ export async function applySodStatus(input: {
         auditMarker(actor, actorUserId),
         tx,
         actor,
+        historyAt,
     );
 
     console.log(`[SOD-WRITER] ${soNum}: ${stored.sltsStatus || '-'} -> ${incoming || stored.sltsStatus} (${reason}, actor=${actor}${wouldHaveBlocked ? ', LOGONLY: policy would block' : ''})`);
