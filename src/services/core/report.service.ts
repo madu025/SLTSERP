@@ -268,8 +268,8 @@ export class ReportService {
     let monthsToShow = 6;
 
     if (customFrom && customTo) {
-      startDate = new Date(customFrom);
       // a date without a time means the whole of that Sri Lanka day
+      startDate = /^\d{4}-\d{2}-\d{2}$/.test(customFrom) ? getSriLankaStartOfDay(new Date(`${customFrom}T12:00:00+05:30`)) : new Date(customFrom);
       endDate = /^\d{4}-\d{2}-\d{2}$/.test(customTo) ? getSriLankaEndOfDay(new Date(`${customTo}T12:00:00+05:30`)) : new Date(customTo);
       const monthsDiff = Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24 * 30));
       monthsToShow = Math.min(monthsDiff, 12);
@@ -648,21 +648,17 @@ export class ReportService {
       select: { serviceOrderId: true, status: true, statusDate: true }
     });
 
-    const monthHistoryIds = Array.from(new Set(monthHistories.map(h => h.serviceOrderId))).slice(0, 5000);
     const monthHistoryMap = new Map<string, { status: ServiceOrderStatus; statusDate: Date }[]>();
     for (const h of monthHistories) {
       if (!monthHistoryMap.has(h.serviceOrderId)) monthHistoryMap.set(h.serviceOrderId, []);
       monthHistoryMap.get(h.serviceOrderId)!.push({ status: h.status, statusDate: h.statusDate });
     }
 
-    // Query month-touched orders in INSTALL_CLOSED, COMPLETED, or PROV_CLOSED
+    // The orders billed in the month (owner, 4 Dec 2026): the billing date decides, and an order still PROV_CLOSED is not finished
     const rawMonthOrders = await prisma.serviceOrder.findMany({
       where: {
-        sltsStatus: { in: ['INSTALL_CLOSED', 'COMPLETED', 'PROV_CLOSED'] },
-        OR: [
-          ...billedIn({ gte: startOfM, lte: endOfDayM }).OR,
-          ...(monthHistoryIds.length > 0 ? [{ id: { in: monthHistoryIds } }] : [])
-        ]
+        sltsStatus: { in: ['INSTALL_CLOSED', 'COMPLETED'] },
+        AND: [billedIn({ gte: startOfM, lte: endOfDayM })]
       },
       select: {
         id: true,
@@ -710,44 +706,37 @@ export class ReportService {
       }
       const st = funnelMap.get(rtom)!;
 
-      // Extract actual physical Install Closed date from statusHistory (INSTALL_CLOSED or PROV_CLOSED, fallback to completedDate)
-      const installHistory = o.statusHistory.find(h => h.status === 'INSTALL_CLOSED' || h.status === 'PROV_CLOSED');
-      const actualInstallDate = o.installClosedAt || installHistory?.statusDate || o.completedDate;
-      const isInstallInMonth = actualInstallDate && actualInstallDate >= startOfM && actualInstallDate <= endOfDayM;
+      st.monthInstallClosed++;
 
-      if (isInstallInMonth) {
-        st.monthInstallClosed++;
+      if (o.sltsStatus === 'COMPLETED') {
+        st.completed++;
 
-        if (o.sltsStatus === 'COMPLETED') {
-          st.completed++;
+        const sameDayClass = classifySameDayCompletion(
+          o.completedDate,
+          o.createdAt,
+          o.receivedDate,
+          o.statusHistory
+        );
 
-          const sameDayClass = classifySameDayCompletion(
-            o.completedDate,
-            o.createdAt,
-            o.receivedDate,
-            o.statusHistory
-          );
-
-          if (sameDayClass.isIntakeSameDay) {
-            st.sameDayCompleted++;
-            st.intakeSameDayCompleted++;
-          } else if (sameDayClass.isBacklogSameDay) {
-            st.sameDayCompleted++;
-            st.backlogSameDayCompleted++;
-          }
+        if (sameDayClass.isIntakeSameDay) {
+          st.sameDayCompleted++;
+          st.intakeSameDayCompleted++;
+        } else if (sameDayClass.isBacklogSameDay) {
+          st.sameDayCompleted++;
+          st.backlogSameDayCompleted++;
         }
-
-        const isOpmcPass = o.opmcPatStatus === 'PAT_PASSED' || o.opmcPatStatus === 'PASSED' || o.opmcPatStatus === 'APPROVED';
-        if (isOpmcPass) st.opmcPatPassed++;
-
-        const isFinalPass = o.hoPatStatus === 'PAT_PASSED' || o.hoPatStatus === 'PASSED' || o.hoPatStatus === 'APPROVED';
-        if (isFinalPass) st.finalPatPassed++;
-
-        const isRejected =
-          o.opmcPatStatus === 'PAT_REJECTED' || o.opmcPatStatus === 'REJECTED' ||
-          o.hoPatStatus === 'PAT_REJECTED' || o.hoPatStatus === 'REJECTED';
-        if (isRejected) st.patRejected++;
       }
+
+      const isOpmcPass = o.opmcPatStatus === 'PAT_PASSED' || o.opmcPatStatus === 'PASSED' || o.opmcPatStatus === 'APPROVED';
+      if (isOpmcPass) st.opmcPatPassed++;
+
+      const isFinalPass = o.hoPatStatus === 'PAT_PASSED' || o.hoPatStatus === 'PASSED' || o.hoPatStatus === 'APPROVED';
+      if (isFinalPass) st.finalPatPassed++;
+
+      const isRejected =
+        o.opmcPatStatus === 'PAT_REJECTED' || o.opmcPatStatus === 'REJECTED' ||
+        o.hoPatStatus === 'PAT_REJECTED' || o.hoPatStatus === 'REJECTED';
+      if (isRejected) st.patRejected++;
     }
 
     const opmcs = await prisma.oPMC.findMany({
