@@ -1893,7 +1893,9 @@ export class SODSyncService {
             // not the portal CON_STATUS_DATE which can lag the actual notification by days.
             const isReturnTransition = initialSltsStatus === 'RETURN' && (!existing || existing.sltsStatus !== 'RETURN');
             // The portal's own date, also when the order is first seen finished here days later; never in the future.
-            const closedAt = existing?.receivedDate && statusDate < existing.receivedDate ? existing.receivedDate : statusDate;
+            // A date from before the order was received is a stale one: the close is dated when the ERP saw it, never the receipt
+            const stalePortalDate = !!existing?.receivedDate && statusDate < existing.receivedDate;
+            const closedAt = stalePortalDate ? new Date() : statusDate;
             const effectiveCompletedDate = (initialSltsStatus === 'COMPLETED' || isInstallClosed)
                 ? (closedAt.getTime() > Date.now() ? new Date() : closedAt)
                 : (isReturnTransition ? new Date() : undefined);
@@ -2096,6 +2098,10 @@ export class SODSyncService {
                             returnReason: intentReturnReason as string | null | undefined,
                         },
                         anchor: leaveToCompletedSync ? null : anchor,
+                        // the history row of a close with a stale portal date is dated by the close recorded here
+                        historyAt: !leaveToCompletedSync && existing.receivedDate && anchor && anchor < existing.receivedDate
+                            && (intentSltsStatus === 'INSTALL_CLOSED' || intentSltsStatus === 'COMPLETED')
+                            ? (intentCompletedDate as Date | undefined) : undefined,
                         actor: 'PORTAL_SWEEP',
                         reason: 'LIVE_WORKLIST',
                         tx,

@@ -85,6 +85,7 @@ const MINIMAL_SOD_SELECT = {
     completedDate: true,
     installClosedAt: true,
     portalCompletedAt: true,
+    receivedDate: true,
     returnReason: true,
 } as const;
 
@@ -99,6 +100,7 @@ interface StatusRow {
     completedDate: Date | null;
     installClosedAt?: Date | null;
     portalCompletedAt?: Date | null;
+    receivedDate?: Date | null;
     returnReason: string | null;
 }
 
@@ -290,10 +292,13 @@ export async function applySodStatus(input: {
         const fromFeed = actor !== 'USER' && actor !== 'API';
         const repeatedInstallClose = fromFeed && incoming === SodStatus.INSTALL_CLOSED;
         const undatedCompletion = !!next.completionDateUnknown && incoming === SodStatus.COMPLETED && stored.sltsStatus === SodStatus.INSTALL_CLOSED;
-        if (stored.installClosedAt && !stored.portalCompletedAt && (repeatedInstallClose || undatedCompletion)) completed = stored.installClosedAt;
+        // An install close equal to the receipt date was never observed (a stale portal date): the feed may correct it
+        const receiptAsClose = !!stored.installClosedAt && asTime(stored.installClosedAt) === asTime(stored.receivedDate ?? null);
+        if (stored.installClosedAt && !receiptAsClose && !stored.portalCompletedAt && (repeatedInstallClose || undatedCompletion)) completed = stored.installClosedAt;
         if (asTime(storedDate) !== asTime(completed)) data.completedDate = completed;
         // The install close keeps its own date: portal completion moves completedDate later.
-        if (incoming === SodStatus.INSTALL_CLOSED && !stored.installClosedAt && completed) data.installClosedAt = completed;
+        if (incoming === SodStatus.INSTALL_CLOSED && completed && (!stored.installClosedAt
+            || (receiptAsClose && !stored.portalCompletedAt && asTime(completed)! > asTime(stored.installClosedAt)!))) data.installClosedAt = completed;
         if (incoming === SodStatus.COMPLETED && stored.sltsStatus === SodStatus.INSTALL_CLOSED && !stored.installClosedAt && storedDate) data.installClosedAt = storedDate;
         // Terminal completion (INSTALL_CLOSED / COMPLETED) cannot hold a return/delay reason
         if (next.returnReason === undefined && stored.returnReason) {
