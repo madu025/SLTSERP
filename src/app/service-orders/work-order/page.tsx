@@ -55,8 +55,6 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
     const [searchTerm, setSearchTerm] = useState(urlSearch || "");
     const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(urlSearch || "");
     const [currentPage, setCurrentPage] = useState(1);
-    const [totalPages, setTotalPages] = useState(1);
-    const [totalItems, setTotalItems] = useState(0);
     const PAGE_LIMIT = 50;
 
     useEffect(() => {
@@ -212,10 +210,6 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
                 }
             });
             const json = await res.json();
-            if (json.meta) {
-                setTotalPages(json.meta.totalPages || 1);
-                setTotalItems(json.meta.total || 0);
-            }
             return json as { items: ServiceOrder[], summary: { totalSod: number, contractorAssigned: number, appointments: number, statusBreakdown: Record<string, number>, missingCount?: number }, meta?: { total: number, totalPages: number, page: number } };
         },
         enabled: !!selectedRtomId,
@@ -275,6 +269,9 @@ function ServiceOrdersContent({ filterType = 'pending', pageTitle = 'Service Ord
     });
 
     const serviceOrders: ServiceOrder[] = Array.isArray(qData?.items) ? qData!.items : [];
+    // from the data on screen, so a list served from the cache shows its own counts
+    const totalPages = qData?.meta?.totalPages || 1;
+    const totalItems = qData?.meta?.total || 0;
     const summary = qData?.summary || { totalSod: 0, contractorAssigned: 0, appointments: 0, statusBreakdown: {}, missingCount: 0 };
     
     // Explicit array cast for safety
